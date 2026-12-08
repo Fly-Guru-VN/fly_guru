@@ -26,6 +26,14 @@ import { ensureMembership } from "@/lib/memberships";
 import { parseRiders, writeOffNote } from "@/lib/riders";
 import { sendInstructorsBookingAlert } from "@/lib/telegram";
 import { pickChannel } from "@/lib/channels";
+import {
+  BOOK_TARGET,
+  bookTarget,
+  composeMaterialTag,
+  locationOfTag,
+  parseLinkTarget,
+  type SchoolLocation,
+} from "@/lib/materialLinks";
 import { DICT_LABEL, type DictTable } from "@/lib/dictionaries";
 import type { EquipmentKind } from "@/lib/equipment";
 import { parseVnd } from "@/lib/money";
@@ -1900,15 +1908,29 @@ export async function createServiceAction(
 }
 
 // ── Материалы (фиксы после этапа 4) ──────────────────────────────────────────
-// Каналы-метки из таблицы materials: ссылка /?src=<код> в рекламе → метка
-// приходит с заявкой. Код метки: латиница/цифры/дефис, чтобы ссылка не ломалась.
-const SRC_RE = /^[a-z0-9_-]{2,30}$/;
+// Каналы-метки из таблицы materials: короткая ссылка /i/<метка> в рекламе →
+// метка приходит с заявкой. С 08.12.2026 у канала есть точка (Нячанг или
+// Фукуок, зашита в метку префиксом phuquoc) и «куда ведёт» (0073). Правила
+// метки и страниц: lib/materialLinks.
 
-function materialFields(formData: FormData) {
+// «Куда ведёт» из формы: страница или форма записи с услугой. Пусто — только
+// у старых каналов (как раньше: /i на главную, /b на форму).
+function materialTarget(formData: FormData): { target: string | null } | { error: string } {
+  const page = String(formData.get("target") ?? "").trim();
+  if (!page) return { target: null };
+  const value =
+    page === BOOK_TARGET
+      ? bookTarget(String(formData.get("serviceCode") ?? "").trim())
+      : page;
+  return parseLinkTarget(value)
+    ? { target: value }
+    : { error: "Выберите, куда ведёт ссылка (и услугу для формы записи)." };
+}
+
+function materialText(formData: FormData) {
   return {
     label: String(formData.get("label") ?? "").trim(),
     hint: String(formData.get("hint") ?? "").trim() || null,
-    src: String(formData.get("src") ?? "").trim().toLowerCase(),
   };
 }
 
@@ -1918,19 +1940,27 @@ export async function createMaterialAction(
 ): Promise<ActionState> {
   const user = await requireOffice();
 
-  const fields = materialFields(formData);
-  if (!fields.label) return { error: "Укажите название канала." };
-  if (!SRC_RE.test(fields.src)) {
-    return { error: "Метка: 2–30 символов, латиница, цифры, дефис." };
-  }
+  const { label, hint } = materialText(formData);
+  if (!label) return { error: "Укажите название канала." };
+  const location: SchoolLocation =
+    formData.get("location") === "phuquoc" ? "phuquoc" : "nhatrang";
+  const tag = composeMaterialTag(location, String(formData.get("src") ?? ""));
+  if ("error" in tag) return { error: tag.error };
+  const target = materialTarget(formData);
+  if ("error" in target) return { error: target.error };
+  // Новый канал всегда с выбранной страницей: «как раньше» бывает только у
+  // заведённых до 0073.
+  if (!target.target) return { error: "Выберите, куда ведёт ссылка." };
 
   const supabase = await officeClient(user);
-  const { error } = await supabase.from("materials").insert(fields);
+  const { error } = await supabase
+    .from("materials")
+    .insert({ label, hint, src: tag.tag, target: target.target });
   if (error) {
     return {
       error:
         error.code === "23505"
-          ? `Метка «${fields.src}» уже занята.`
+          ? `Метка «${tag.tag}» уже занята.`
           : `Не удалось создать канал: ${error.message}`,
     };
   }
@@ -1945,19 +1975,36 @@ export async function updateMaterialAction(
   const user = await requireOffice();
 
   const id = String(formData.get("id") ?? "");
-  const fields = materialFields(formData);
-  if (!id || !fields.label) return { error: "Укажите название канала." };
-  if (!SRC_RE.test(fields.src)) {
-    return { error: "Метка: 2–30 символов, латиница, цифры, дефис." };
-  }
+  const { label, hint } = materialText(formData);
+  if (!id || !label) return { error: "Укажите название канала." };
+  const target = materialTarget(formData);
+  if ("error" in target) return { error: target.error };
 
   const supabase = await officeClient(user);
-  const { error } = await supabase.from("materials").update(fields).eq("id", id);
+  // Точку у созданного канала не меняем (решение David, 08.12.2026): она в
+  // метке, и смена увела бы напечатанные ссылки в никуда. Берём её из базы, а
+  // не из формы.
+  const { data: current, error: readError } = await supabase
+    .from("materials")
+    .select("src")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError || !current) return { error: "Канал не найден, обновите страницу." };
+  const tag = composeMaterialTag(
+    locationOfTag(current.src as string),
+    String(formData.get("src") ?? ""),
+  );
+  if ("error" in tag) return { error: tag.error };
+
+  const { error } = await supabase
+    .from("materials")
+    .update({ label, hint, src: tag.tag, target: target.target })
+    .eq("id", id);
   if (error) {
     return {
       error:
         error.code === "23505"
-          ? `Метка «${fields.src}» уже занята.`
+          ? `Метка «${tag.tag}» уже занята.`
           : `Не удалось сохранить: ${error.message}`,
     };
   }
