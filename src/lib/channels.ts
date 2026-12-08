@@ -63,6 +63,17 @@ export function channelLabel(src: string | null | undefined): string | null {
 // подставленный в адрес мусор, и в базу он ехать не должен.
 export const LINK_TAG_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
+// Заявка со второй точки школы, острова Фукуок (08.12.2026). Своей локации у
+// заявки пока нет, поэтому договорились о префиксе: все метки Фукуока
+// начинаются с phuquoc (phuquoc-banner, позже phuquoc-flyer и т.п.). По нему
+// CRM ставит бейдж сейчас, и по нему же при переделке под две точки все
+// заявки Фукуока найдутся в bookings.src одним запросом.
+export const PHUQUOC_TAG_PREFIX = "phuquoc";
+
+export function isPhuQuocSrc(src: string | null | undefined): boolean {
+  return Boolean(src) && normChannel(src!).startsWith(PHUQUOC_TAG_PREFIX);
+}
+
 // Какую услугу выбрать заранее на /b/<метка>. Почти все ссылки ведут на
 // обучение, поэтому по умолчанию «взрослый базовый». Исключения перечислены
 // явно: метка печатается на конкретном баннере и продаёт конкретную услугу.

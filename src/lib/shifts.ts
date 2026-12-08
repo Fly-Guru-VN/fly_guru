@@ -1,5 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { vnMonth } from "@/lib/dates";
+import { isPhuQuocSrc } from "@/lib/channels";
 import { hiddenStaffIds } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
 import { createPrivatePhotoUrls } from "@/lib/privateStorage";
@@ -66,6 +67,8 @@ export interface DayBooking {
   time: string | null;
   serviceName: string | null;
   acceptedName: string | null;
+  // Запись со второй точки, острова Фукуок (метки phuquoc-*, 08.12.2026).
+  phuQuoc: boolean;
 }
 
 export interface CalendarDay {
@@ -164,7 +167,7 @@ export async function getMonthCalendar(
     supabase
       .from("bookings")
       .select(
-        "id, client_name, preferred_date, scheduled_time, services(name), accepted:users!accepted_by(name)",
+        "id, client_name, preferred_date, scheduled_time, src, services(name), accepted:users!accepted_by(name)",
       )
       .eq("status", "confirmed")
       .gte("preferred_date", fromDay)
@@ -212,6 +215,7 @@ export async function getMonthCalendar(
       time: (b.scheduled_time as string | null) ?? null,
       serviceName: svc?.name ?? null,
       acceptedName: acc?.name ?? null,
+      phuQuoc: isPhuQuocSrc(b.src as string | null),
     });
   }
 

@@ -5,6 +5,7 @@ import {
   LOCALE_NAMES_RU,
 } from "@/i18n/locales";
 import { SITE_URL } from "@/lib/site";
+import { isPhuQuocSrc } from "@/lib/channels";
 
 // Уведомление о новой заявке в Telegram.
 //
@@ -85,6 +86,9 @@ export async function sendBookingNotification(
   // Шлём простым текстом (без Markdown) — так надёжнее: не нужно экранировать
   // спецсимволы, любые данные клиента отправятся без риска ошибки форматирования.
   const lines: string[] = ["🔔 Новая заявка FlyGuru", ""];
+  // Заявка со второй точки (метки phuquoc-*): первой строкой, чтобы в чате её
+  // не приняли за нячангскую.
+  if (isPhuQuocSrc(b.src)) lines.push("📍 Точка: Фукуок");
   if (b.serviceName) lines.push(`📋 Услуга: ${b.serviceName}`);
   lines.push(`👤 Имя: ${b.clientName}`);
   const contactLine = b.messenger
@@ -118,9 +122,13 @@ export async function sendInstructorsBookingAlert(b: {
   serviceName: string | null;
   scheduledTime: string | null;
   preferredDate: string | null;
+  src?: string | null; // метка источника заявки
 }): Promise<void> {
   const chatId = process.env.TELEGRAM_INSTRUCTORS_CHAT_ID;
   if (!chatId) return; // группа ещё не подключена — тихо выходим
+  // Заявки Фукуока в эту группу не шлём (решение David, 08.12.2026): здесь
+  // инструкторы Нячанга, а у Фукуока позже будет своя группа.
+  if (isPhuQuocSrc(b.src)) return;
 
   const lines = [
     `🟢 Новая запись${b.bookingNo ? ` #${b.bookingNo}` : ""}`,

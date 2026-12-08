@@ -216,7 +216,7 @@ async function notifyInstructors(id: string) {
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("bookings")
-    .select("booking_no, scheduled_time, preferred_date, services(name)")
+    .select("booking_no, scheduled_time, preferred_date, src, services(name)")
     .eq("id", id)
     .maybeSingle();
   if (!data) return;
@@ -226,6 +226,7 @@ async function notifyInstructors(id: string) {
     serviceName: service?.name ?? null,
     scheduledTime: data.scheduled_time,
     preferredDate: data.preferred_date,
+    src: data.src,
   });
 }
 

@@ -11,7 +11,8 @@ import {
   coverBookingAction,
 } from "../actions";
 import { vnd } from "@/lib/stats";
-import { channelLabel } from "@/lib/channels";
+import { channelNaming, isPhuQuocSrc } from "@/lib/channels";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import { resolveRefOwners, refOwnerLabel, type RefOwner } from "@/lib/refOwner";
 import { firstBasicTrainingByPhone } from "@/lib/agentReward";
 import { SaveForm } from "../SaveForm";
@@ -153,6 +154,7 @@ function BookingCard({
   paymentMethods,
   coverCandidates,
   base,
+  srcLabel,
 }: {
   b: BookingRow;
   today: string;
@@ -167,6 +169,9 @@ function BookingCard({
   coverCandidates: SessionLink[];
   /** Кабинет, из которого открыта лента: «/admin» или «/smm». */
   base: string;
+  // Подпись канала: у рекламной метки название из «Материалов» («Баннер,
+  // Фукуок» вместо phuquoc-banner), у ручного канала как записано.
+  srcLabel: string | null;
 }) {
   const badge = statusBadge(b);
   const terminal = TERMINAL.includes(b.status);
@@ -207,6 +212,9 @@ function BookingCard({
               .join(" · ") || "Детали не заполнены"}
           </p>
         </div>
+        {/* Вторая точка школы (08.12.2026): заявку с Фукуока видно прямо в
+            свёрнутой строке, чтобы её не взяли в работу как нячангскую. */}
+        {isPhuQuocSrc(b.src) && <PhuQuocBadge />}
         {b.rescheduled_at && !terminal && (
           <span className="rounded-full bg-sky-500/10 px-2 py-1 text-[11px] font-semibold text-sky-600">
             Перенесена
@@ -336,7 +344,7 @@ function BookingCard({
           // break-all: метки рекламы (fbclid и т.п.) — строки без пробелов до
           // ~1000 px, на телефоне они распирали страницу вбок.
           <div className="mt-2 space-y-0.5 break-all rounded-xl bg-line/30 px-3 py-2 text-xs text-muted">
-            {b.src && <p>Канал записи: {channelLabel(b.src)}</p>}
+            {b.src && <p>Канал записи: {srcLabel}</p>}
             {/* Города нет у заявок с сайта и у всех старых — там строки просто
                 не будет, а вписать город можно в полях ниже. */}
             {b.city && <p>Город: {b.city}</p>}
@@ -587,10 +595,16 @@ export async function BookingsScreen({
   const { status: filter = "" } = await searchParams;
   const supabase = await createClient();
   const today = vnToday();
-  const [paymentMethods, channels] = await Promise.all([
+  const [paymentMethods, channels, materialsRes] = await Promise.all([
     getActiveDict(supabase, "payment_methods"),
     getChannelNames(supabase),
+    // Подписи рекламных меток, как в «Статистике». Не прочиталось — покажем
+    // метку как есть: это подпись, а не деньги, ленту из-за неё не роняем.
+    supabase.from("materials").select("src, label"),
   ]);
+  const naming = channelNaming(
+    (materialsRes.data ?? []) as { src: string; label: string }[],
+  );
 
   // Услуги для формы ручной заявки. Абонемент отсюда исключён намеренно: его
   // продают через /admin/subscriptions, иначе продажа пройдёт мимо минут
@@ -773,6 +787,7 @@ export async function BookingsScreen({
             paymentMethods={paymentMethods}
             coverCandidates={coverCandidatesFor(b)}
             base={base}
+            srcLabel={naming.labelOf(b.src)}
           />
         ))}
       </div>

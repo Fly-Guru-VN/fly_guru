@@ -12,6 +12,7 @@ import { MonthGrid } from "@/components/cabinet/MonthGrid";
 import { CalendarDayCell } from "@/components/cabinet/CalendarDayCell";
 import { CalMonthNav, resolveCalYm } from "@/components/cabinet/CalMonthNav";
 import { DayModal } from "@/components/cabinet/DayModal";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import { ShiftBonus } from "@/components/cabinet/ShiftBonus";
 import { ShiftPhotos } from "@/components/cabinet/ShiftPhotos";
 import { ShiftTimes } from "@/components/cabinet/ShiftTimes";
@@ -162,8 +163,11 @@ export default async function MechanicCalendarPage({
                   key={b.id}
                   className="rounded-xl border border-line/70 px-3 py-2 text-sm"
                 >
-                  <p className="font-semibold">
-                    {b.time ?? "—"} · {b.clientName}
+                  <p className="flex items-center gap-2 font-semibold">
+                    <span className="min-w-0">
+                      {b.time ?? "—"} · {b.clientName}
+                    </span>
+                    {b.phuQuoc && <PhuQuocBadge />}
                   </p>
                   {(b.serviceName || b.acceptedName) && (
                     <p className="text-xs text-muted">
