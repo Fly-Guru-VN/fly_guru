@@ -15,7 +15,19 @@ import { captureSrc } from "@/lib/attribution";
 // БЕЗ перехода (history.replaceState) — страница уже отрисована, ничего не
 // перезагружается и не мигает, меняется только строка адреса. App Router с
 // Next 15 такие вызовы отслеживает сам, назад/вперёд не ломаются.
-export function LinkMark({ src, cleanTo }: { src: string; cleanTo?: string }) {
+//
+// via: по какой ссылке пришли. С 08.12.2026 и /i, и /b могут открыть любую
+// страницу (настройка канала в «Материалах»), и по cleanTo это уже не
+// угадать. Без via по-старому: стираем адрес, значит /i.
+export function LinkMark({
+  src,
+  cleanTo,
+  via,
+}: {
+  src: string;
+  cleanTo?: string;
+  via?: "i" | "b";
+}) {
   useEffect(() => {
     if (!src) return;
 
@@ -23,7 +35,7 @@ export function LinkMark({ src, cleanTo }: { src: string; cleanTo?: string }) {
 
     // Тот же ключ, что у <Attribution>: перезагрузка страницы не должна
     // считаться вторым переходом.
-    const path = `${cleanTo ? "/i" : "/b"}/${src}`;
+    const path = `/${via ?? (cleanTo ? "i" : "b")}/${src}`;
     const key = `flyguru_hit:${path}:${src}:{}`;
     let counted = false;
     try {
@@ -43,7 +55,7 @@ export function LinkMark({ src, cleanTo }: { src: string; cleanTo?: string }) {
     }
 
     if (cleanTo) window.history.replaceState(null, "", cleanTo);
-  }, [src, cleanTo]);
+  }, [src, cleanTo, via]);
 
   return null;
 }
