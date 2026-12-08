@@ -20,7 +20,7 @@ import {
   type PayWeek,
   type PayWeekStatus,
 } from "@/lib/payrollWeeks";
-import { SHIFT_PAY, SHIFT_PAY_LABEL } from "@/lib/salary";
+import { SHIFT_PAY_LABEL } from "@/lib/salary";
 import { employmentLabel, isFired, loadMechanics, loadSmm, type StaffMember } from "@/lib/staff";
 import { getProfileStats, tenureLabel, tenureUntil, type ProfileStats } from "@/lib/staffProfile";
 import { StaffAvatar } from "@/components/cabinet/StaffAvatar";
@@ -31,6 +31,7 @@ import { MonthlyChip, PayButton } from "../PayButton";
 import { HistoryRow } from "../HistoryRow";
 import { AvatarUpload } from "../AvatarUpload";
 import { CHIP, DetailLine, StatLabel } from "../parts";
+import { ShiftPayRate } from "@/components/cabinet/ShiftPayRate";
 
 export const metadata: Metadata = { title: "Админка · Профиль сотрудника" };
 
@@ -111,7 +112,7 @@ function HintShift() {
   return (
     <Hint title="Выход">
       <p>
-        {vnd(SHIFT_PAY)} за смену по регламенту: открыл до 9:00 и закрыл после
+        <ShiftPayRate /> за смену по регламенту: открыл до 9:00 и закрыл после
         18:00. Опоздал, рано закрыл или не закрыл смену — за выход не платят.
         Ещё премию может снять админ.
       </p>

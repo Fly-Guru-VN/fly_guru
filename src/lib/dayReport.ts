@@ -108,7 +108,7 @@ export interface MyShift {
 // «Статистике» за период.
 export interface MySalaryParts {
   sessions: number; // моя доля 15% с занятий дня
-  shift: number; // 200 000 ₫, если выход уже зачтён
+  shift: number; // фикс за выход по ставке дня (lib/salary → shiftPayOn), если зачтён
   subs: number; // моя доля абонементного котла за день
   tours: number; // фикс за выезды на экскурсию/сафари за день (lib/tours)
 }

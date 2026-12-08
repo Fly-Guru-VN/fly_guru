@@ -4,7 +4,7 @@ import {
   DEV_WEEK_PAY,
   getMonthlyFixedPay,
   MECHANIC_MONTH_PAY,
-  SHIFT_PAY,
+  shiftPayOn,
   smmWeekPayOn,
   getSessionShare,
   getShiftPay,
@@ -585,10 +585,53 @@ test("зачтённый выход стоит 200 000, будущая смен�
   });
 
   const pay = await getShiftPay(db, vnPeriod("2026-08-10", "2099-01-01"), ["a"]);
-  assert.equal(pay.get("a")?.amount, SHIFT_PAY);
+  assert.equal(pay.get("a")?.amount, 200_000);
   assert.equal(pay.get("a")?.paidCount, 1);
   assert.equal(pay.get("a")?.unpaidCount, 0);
   assert.equal(pay.get("a")?.plannedCount, 1);
+});
+
+// ── Ставка за выход с 29.12.2026: 300 000 ₫, прошлое не пересчитывается ─────
+
+test("ставка выхода: до 28.12.2026 — 200 000, с 29.12.2026 — 300 000", () => {
+  assert.equal(shiftPayOn("2026-08-10"), 200_000);
+  assert.equal(shiftPayOn("2026-12-01"), 200_000);
+  assert.equal(shiftPayOn("2026-12-28"), 200_000);
+  assert.equal(shiftPayOn("2026-12-29"), 300_000);
+  assert.equal(shiftPayOn("2027-03-01"), 300_000);
+});
+
+test("неделя на стыке ставок: каждый выход по ставке своего дня", async () => {
+  const shift = (date: string) => ({
+    date,
+    instructor_id: "a",
+    opened_at: vn(date, "08:00"),
+    closed_at: vn(date, "18:30"),
+    bonus_cancelled: false,
+  });
+  const db = fakeDb({
+    shifts: [shift("2026-12-27"), shift("2026-12-28"), shift("2026-12-29"), shift("2026-12-30")],
+  });
+
+  const pay = await getShiftPay(db, vnPeriod("2026-12-26", "2027-01-01"), ["a"]);
+  const a = pay.get("a");
+  assert.equal(a?.paidCount, 4);
+  assert.equal(a?.amount, 2 * 200_000 + 2 * 300_000);
+  assert.equal(a?.byDay.get("2026-12-28"), 200_000);
+  assert.equal(a?.byDay.get("2026-12-29"), 300_000);
+});
+
+test("будущие смены графика оцениваются по ставке своего дня", async () => {
+  const db = fakeDb({
+    shifts: [
+      { date: "2099-01-01", instructor_id: "a", opened_at: null, closed_at: null },
+      { date: "2099-01-02", instructor_id: "a", opened_at: null, closed_at: null },
+    ],
+  });
+
+  const pay = await getShiftPay(db, vnPeriod("2099-01-01", "2099-01-02"), ["a"]);
+  assert.equal(pay.get("a")?.plannedCount, 2);
+  assert.equal(pay.get("a")?.plannedAmount, 600_000);
 });
 
 test("смена админа в ЗП инструкторов не попадает", async () => {
@@ -632,7 +675,7 @@ test("СММщик, открывший смену, получает выход �
   const range = vnPeriod("2026-08-10", "2026-08-10");
 
   const pay = await getShiftPay(db, range, ["instr", "roma"]);
-  assert.equal(pay.get("roma")?.amount, SHIFT_PAY);
+  assert.equal(pay.get("roma")?.amount, 200_000);
 
   // База дня 4 000 000 × 15% = 600 000 — пополам на двоих вышедших.
   const share = await getSessionShare(db, range, ["instr", "roma"]);

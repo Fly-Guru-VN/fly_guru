@@ -493,7 +493,7 @@ function SubsShareControls({ s, today }: { s: StaffRow; today: string }) {
         <input type="date" name="from" defaultValue={today} required className={dateInput} />
       </label>
       <ConfirmSubmit
-        message={`${s.name} больше не получает долю с абонементов? С этой даты 15% с абонементов делят остальные, а ему идут только свои выходы: 200 000 ₫ за смену и 15% с занятий дня.`}
+        message={`${s.name} больше не получает долю с абонементов? С этой даты 15% с абонементов делят остальные, а ему идут только свои выходы: фикс за смену и 15% с занятий дня.`}
         className={btn}
       >
         Не давать долю

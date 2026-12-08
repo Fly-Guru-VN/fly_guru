@@ -1,5 +1,5 @@
 import { setShiftBonusAction } from "@/app/[locale]/admin/actions";
-import { SHIFT_PAY, SHIFT_PAY_LABEL, shiftPayStatus } from "@/lib/salary";
+import { SHIFT_PAY_LABEL, shiftPayOn, shiftPayStatus } from "@/lib/salary";
 import { vnd } from "@/lib/stats";
 import type { ShiftEntry } from "@/lib/shifts";
 
@@ -33,7 +33,7 @@ export function ShiftBonus({
     <div className="mt-2 rounded-xl bg-line/25 px-3 py-2">
       <p className="text-xs font-semibold">
         {paid ? (
-          <span className="text-primary">Премия {vnd(SHIFT_PAY)} · зачтена</span>
+          <span className="text-primary">Премия {vnd(shiftPayOn(date))} · зачтена</span>
         ) : (
           <span className="text-muted">
             Премия не начислена · {SHIFT_PAY_LABEL[status]}

@@ -11,11 +11,12 @@ import {
   vnWeekToDate,
 } from "@/lib/dates";
 import { getInstructorStats, vnd, type StatsRange } from "@/lib/stats";
-import { SHIFT_PAY, SHIFT_PAY_LABEL } from "@/lib/salary";
+import { SHIFT_PAY_LABEL, shiftPayOn } from "@/lib/salary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setTourApprovedAction } from "../actions";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { PageHeader } from "@/components/cabinet/PageHeader";
+import { ShiftPayRate } from "@/components/cabinet/ShiftPayRate";
 
 // «Статистика» за произвольный период. По умолчанию — текущая неделя
 // (понедельник → сегодня); кнопка «Эта неделя» всегда возвращает к ней, даже
@@ -187,7 +188,7 @@ export default async function StatsPage({
         </div>
       </div>
 
-      {/* ЗП: доля 15% по сменам дня + 200к за зачтённый выход + доля котла */}
+      {/* ЗП: доля 15% по сменам дня + фикс за зачтённый выход + доля котла */}
       <div className="mt-3 rounded-2xl border-2 border-primary bg-surface p-5">
         <p className="text-sm text-muted">Моя ЗП за период</p>
         <p className="mt-1 text-3xl font-bold text-primary">{vnd(stats.salary)}</p>
@@ -200,7 +201,9 @@ export default async function StatsPage({
             </p>
           )}
           <p>
-            Выходы ({stats.shiftsCount} × {vnd(SHIFT_PAY)}):{" "}
+            {/* Без «N × ставка»: с 29.12.2026 ставка зависит от дня смены, и
+                период на стыке умножением не посчитать. */}
+            Выходы ({stats.shiftsCount}):{" "}
             {vnd(stats.salaryFromShifts)}
           </p>
           <p>
@@ -225,14 +228,14 @@ export default async function StatsPage({
         </p>
       </div>
 
-      {/* Почему выход не оплачен. Инструктору важнее всего именно это: 200к за
+      {/* Почему выход не оплачен. Инструктору важнее всего именно это: фикс за
           смену — самая крупная строка его ЗП, и «почему не начислили» он
           должен видеть сам, а не спрашивать админа. */}
       {stats.shiftRows.length > 0 && (
         <div className="mt-3 rounded-2xl border border-line bg-surface p-4">
           <p className="font-bold">Выходы за период</p>
           <p className="mt-1 text-xs text-muted">
-            Премия {vnd(SHIFT_PAY)} — за смену, открытую до 9:00 и закрытую
+            Премия <ShiftPayRate /> — за смену, открытую до 9:00 и закрытую
             после 18:00. Не уложился — за этот выход не платят.
           </p>
           <div className="mt-2 space-y-1 text-sm">
@@ -247,7 +250,7 @@ export default async function StatsPage({
                   }
                 >
                   {s.status === "paid"
-                    ? vnd(SHIFT_PAY)
+                    ? vnd(shiftPayOn(s.date))
                     : `${SHIFT_PAY_LABEL[s.status]}${s.comment ? ` · ${s.comment}` : ""}`}
                 </span>
               </div>
@@ -265,7 +268,7 @@ export default async function StatsPage({
           {stats.shiftsPlannedCount > 0 && (
             <p className="mt-2 text-xs text-muted">
               Впереди по графику: {stats.shiftsPlannedCount} смен(ы) — это ещё до{" "}
-              {vnd(stats.shiftsPlannedCount * SHIFT_PAY)} премий.
+              {vnd(stats.shiftsPlannedAmount)} премий.
             </p>
           )}
         </div>

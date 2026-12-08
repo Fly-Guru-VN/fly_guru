@@ -1,8 +1,8 @@
 import type { createClient } from "@/lib/supabase/server";
 import {
   SESSION_RATE,
-  SHIFT_PAY,
   SUBS_RATE,
+  shiftPayOn,
   getSessionShare,
   getTourPay,
   getShiftPay,
@@ -45,7 +45,7 @@ import { failIfReadError } from "@/lib/dbError";
 
 // Ставки живут в lib/salary (там же правила дележа), здесь — реэкспорт, чтобы
 // не переписывать импорты по всему проекту.
-export { SESSION_RATE, SHIFT_PAY, SUBS_RATE };
+export { SESSION_RATE, SUBS_RATE, shiftPayOn };
 
 // Роль того, чью статистику считаем. От неё зависит одно: идут ли человеку
 // сменные деньги (см. staff → SHIFT_CREW_ROLES). У босса ЗП нет, у механика
@@ -79,13 +79,14 @@ export interface InstructorStats {
   minutesWrittenOff: number;
   salary: number;
   salaryFromSessions: number; // моя доля 15% после дележа по сменам дня
-  salaryFromShifts: number; // 200 000 ₫ × зачтённые выходы
+  salaryFromShifts: number; // зачтённые выходы, каждый по ставке своего дня
   salaryFromSubs: number; // моя доля котла (не зависит от того, кто продал)
   salaryFromTours: number; // фикс за выезды на экскурсию/сафари (lib/tours)
   toursCount: number; // сколько выездов
   shiftsCount: number; // выходы, за которые заплатят
   shiftsUnpaidCount: number; // выходы, срезанные регламентом или админом
   shiftsPlannedCount: number; // смены графика, которые ещё не отработаны
+  shiftsPlannedAmount: number; // сколько они принесут по ставкам своих дней
   shiftRows: ShiftPayRow[]; // каждый выход с вердиктом — объяснить любой ноль
   sharedDays: number; // дней, где 15% делились со сменщиками
   ownDays: number; // дней без смен — 15% достались мне целиком
@@ -304,6 +305,7 @@ export async function getInstructorStats(
     paidCount: 0,
     unpaidCount: 0,
     plannedCount: 0,
+    plannedAmount: 0,
     amount: 0,
     rows: [],
     byDay: new Map(),
@@ -351,6 +353,7 @@ export async function getInstructorStats(
     shiftsCount: myShifts.paidCount,
     shiftsUnpaidCount: myShifts.unpaidCount,
     shiftsPlannedCount: myShifts.plannedCount,
+    shiftsPlannedAmount: myShifts.plannedAmount,
     shiftRows: myShifts.rows,
     sharedDays: myShare.sharedDays,
     ownDays: myShare.ownDays,

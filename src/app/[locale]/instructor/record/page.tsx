@@ -4,7 +4,7 @@ import { getAppUser } from "@/lib/auth";
 import { vnPeriod, vnToday } from "@/lib/dates";
 import { getActiveDict, getChannelNames, embeddedName } from "@/lib/dictionaries";
 import { getInstructorStats, vnd } from "@/lib/stats";
-import { SHIFT_PAY, SHIFT_PAY_LABEL } from "@/lib/salary";
+import { SHIFT_PAY_LABEL, shiftPayOn } from "@/lib/salary";
 import { CopyLink } from "@/app/[locale]/admin/CopyLink";
 import { RecordForm, type RecordPrefill } from "./RecordForm";
 import { createMyRefCodeAction } from "../actions";
@@ -177,18 +177,18 @@ export default async function RecordPage({
               </p>
             )}
 
-            {/* Выход отдельной строкой: 200 000 ₫ попадают в сумму только после
+            {/* Выход отдельной строкой: фикс за выход попадает в сумму только после
                 закрытия смены, и без объяснения цифра выглядит заниженной. */}
             {!todayShift ? (
               <p>Выход: смена не открыта — за сегодня не зачтётся.</p>
             ) : todayShift.status === "paid" ? (
               <p>
                 Выход зачтён:{" "}
-                <span className="font-bold text-ink">{vnd(SHIFT_PAY)}</span>
+                <span className="font-bold text-ink">{vnd(shiftPayOn(today))}</span>
               </p>
             ) : todayShift.status === "notClosed" ? (
               <p>
-                Выход ждёт закрытия смены: +{vnd(SHIFT_PAY)} после закрытия.
+                Выход ждёт закрытия смены: +{vnd(shiftPayOn(today))} после закрытия.
               </p>
             ) : (
               <p className="text-amber-600">

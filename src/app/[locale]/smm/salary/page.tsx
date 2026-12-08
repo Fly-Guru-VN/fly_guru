@@ -4,11 +4,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCrmPayout, getCrmShare } from "@/lib/finance";
 import { failIfReadError } from "@/lib/dbError";
 import { dayShort, vnMonth, vnShiftDays, vnToday } from "@/lib/dates";
-import { SHIFT_PAY, smmWeekPayOn } from "@/lib/salary";
+import { smmWeekPayOn } from "@/lib/salary";
 import { getInstructorStats, vnd } from "@/lib/stats";
 import { CalMonthNav, resolveCalYm } from "@/components/cabinet/CalMonthNav";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PageNote } from "@/components/cabinet/PageNote";
+import { ShiftPayRate } from "@/components/cabinet/ShiftPayRate";
 
 export const metadata: Metadata = { title: "СММ · Моя ЗП" };
 
@@ -118,7 +119,7 @@ export default async function SmmSalaryPage({
         </p>
         <p>
           Третья — дни на смене. Вышел на пляж, открыл и закрыл смену по
-          регламенту: {vnd(SHIFT_PAY)} за выход, доля 15% с занятий этого дня
+          регламенту: <ShiftPayRate /> за выход, доля 15% с занятий этого дня
           поровну со сменщиками и доля с абонементов, оплаченных в дни твоих
           смен. Фикс при этом никуда не девается.
         </p>

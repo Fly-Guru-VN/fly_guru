@@ -224,7 +224,7 @@ export interface Finance {
   // ── Начислено: справка, на cashLeft НЕ влияет ──
   instructorPay: number; // вся ЗП инструкторов (три слагаемых ниже)
   instructorSessionPay: number; // 15% с чеков сессий инструкторов
-  instructorShiftPay: number; // 200 000 ₫ × зачтённые выходы инструкторов
+  instructorShiftPay: number; // зачтённые выходы инструкторов, каждый по ставке своего дня
   instructorSubsPay: number; // 15% с абонементов, проданных инструкторами
   instructorTourPay: number; // фикс за выезды на экскурсию/сафари (lib/tours)
   instructorShifts: number; // сколько выходов оплачиваем

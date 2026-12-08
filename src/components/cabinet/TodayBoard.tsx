@@ -2,7 +2,7 @@ import { Link } from "@/i18n/navigation";
 import { vnd } from "@/lib/stats";
 import { vnTimeLabel } from "@/lib/dates";
 import { MARINA_RATE } from "@/lib/finance";
-import { SHIFT_PAY } from "@/lib/salary";
+import { shiftPayOn } from "@/lib/salary";
 import { CLOSE_DEADLINE_HOUR, OPEN_DEADLINE_HOUR } from "@/lib/shiftRules";
 import { CATEGORY_LABELS } from "@/content/services";
 import { SUBS_CAT } from "@/lib/payments";
@@ -34,7 +34,7 @@ const SHIFT_NOTE: Record<MyShiftState, string> = {
   cancelled: "Премию за выход снял админ — причина указана в «Статистике».",
 };
 
-// Заработает ли ещё 200 000 ₫ до конца дня. Нужен, чтобы не пугать нулём тех,
+// Заработает ли ещё фикс за выход до конца дня. Нужен, чтобы не пугать нулём тех,
 // у кого день просто не закончился.
 const STILL_POSSIBLE: MyShiftState[] = ["none", "planned", "notClosed"];
 
@@ -130,7 +130,7 @@ export function TodayBoard({
           <p>
             Выход: {money(parts.shift)}
             {parts.shift === 0 && shiftPending && (
-              <span className="text-ink"> — ещё можно заработать {vnd(SHIFT_PAY)}</span>
+              <span className="text-ink"> — ещё можно заработать {vnd(shiftPayOn(report.date))}</span>
             )}
           </p>
           <p>Абонементы — моя доля котла за день: {money(parts.subs)}</p>
