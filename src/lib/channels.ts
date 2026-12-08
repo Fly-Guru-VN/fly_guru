@@ -63,6 +63,21 @@ export function channelLabel(src: string | null | undefined): string | null {
 // подставленный в адрес мусор, и в базу он ехать не должен.
 export const LINK_TAG_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
+// Какую услугу выбрать заранее на /b/<метка>. Почти все ссылки ведут на
+// обучение, поэтому по умолчанию «взрослый базовый». Исключения перечислены
+// явно: метка печатается на конкретном баннере и продаёт конкретную услугу.
+//
+// phuquoc-banner (08.12.2026): пляжный баннер на Фукуоке продаёт тандем, и
+// гость у баннера уже решил, что хочет полететь с инструктором.
+const DEFAULT_BOOKING_SERVICE_CODE = "basic-adult";
+const BOOKING_SERVICE_BY_TAG: Record<string, string> = {
+  "phuquoc-banner": "tandem-adult",
+};
+
+export function bookingServiceCodeFor(tag: string): string {
+  return BOOKING_SERVICE_BY_TAG[normChannel(tag)] ?? DEFAULT_BOOKING_SERVICE_CODE;
+}
+
 // Регистр и пробелы: ссылка приносит метку как есть (?src=instagram), а из
 // справочника приезжает «Instagram». Без приведения к одному виду это два
 // разных источника в отчётах.

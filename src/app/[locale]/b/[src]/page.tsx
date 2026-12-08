@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Container, Section } from "@/components/ui";
 import { BookingForm } from "@/components/BookingForm";
 import { LinkMark } from "@/components/LinkMark";
-import { LINK_TAG_RE } from "@/lib/channels";
+import { bookingServiceCodeFor, LINK_TAG_RE } from "@/lib/channels";
 import { getActiveServices } from "@/lib/services";
 
 // Короткая ссылка СРАЗУ НА ЗАПИСЬ: flyguru.vn/b/instagram.
@@ -48,12 +48,15 @@ export default async function TaggedBookingPage({
 
   const t = await getTranslations("BookingLanding");
 
-  // Услуги те же, что в модалке записи на сайте, и предвыбор тот же —
-  // «взрослый базовый»: за ним приходит подавляющее большинство.
+  // Услуги те же, что в модалке записи на сайте. Предвыбор по умолчанию тот
+  // же, «взрослый базовый»: за ним приходит подавляющее большинство. Метка
+  // может попросить другую услугу (баннер Фукуока продаёт тандем), см.
+  // bookingServiceCodeFor.
   const services = await getActiveServices();
   // Ищем по code, а не по названию: названия услуг теперь переводятся, да и в
   // админке их правят руками — совпадение строк перестало быть надёжным.
-  const defaultServiceId = services.find((s) => s.code === "basic-adult")?.id;
+  const serviceCode = bookingServiceCodeFor(src);
+  const defaultServiceId = services.find((s) => s.code === serviceCode)?.id;
 
   return (
     <>
