@@ -219,6 +219,22 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
         assert.equal((await db.query("delete from users where id=$1", [clean])).rowCount, 1);
       } finally { await db.query("rollback"); }
     });
+
+    await t.test("0075: согласие в заявке либо целиком, либо пусто", async () => {
+      await db.query("begin");
+      try {
+        // Заявка из кабинета: согласия нет, все три поля пустые.
+        await db.query("insert into bookings(client_name,phone) values('0075','0901234567')");
+        // Заявка с сайта: время и обе версии.
+        await db.query(`insert into bookings(client_name,phone,consent_at,privacy_version,terms_version)
+          values('0075','0901234567',now(),'1.0','1.0')`);
+        await db.query("savepoint s");
+        await assert.rejects(
+          db.query("insert into bookings(client_name,phone,consent_at) values('0075','0901234567',now())"),
+          (error) => error.code === "23514", "время без версий должно упасть с 23514");
+        await db.query("rollback to savepoint s");
+      } finally { await db.query("rollback"); }
+    });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
     if (started) await pg.stop();
