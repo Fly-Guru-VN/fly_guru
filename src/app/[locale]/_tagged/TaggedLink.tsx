@@ -13,8 +13,7 @@ import {
 } from "@/lib/materialLinks";
 import { getActiveServices } from "@/lib/services";
 import { LinkMark } from "@/components/LinkMark";
-import { BookingForm } from "@/components/BookingForm";
-import { Container, Section } from "@/components/ui";
+import { LandingBookingModal } from "./LandingBookingModal";
 import * as Home from "../page";
 import * as Training from "../training/page";
 import * as Tandem from "../tandem/page";
@@ -125,23 +124,32 @@ export async function renderTaggedLink({ params }: Props, via: "i" | "b") {
     );
   }
 
-  return <TaggedBookingLanding src={src} via={via} serviceCode={target.serviceCode} />;
+  return (
+    <TaggedBookingLanding
+      locale={locale}
+      src={src}
+      via={via}
+      serviceCode={target.serviceCode}
+    />
+  );
 }
 
 // Форма записи по ссылке канала (бывшая страница /b, 12.08.2026): короткая
-// ссылка сразу к полям, без главной и прокрутки. Адрес здесь НЕ чистим: он
-// короткий, человеческий и ведёт именно туда, где гость стоит. Заявка увезёт
-// метку сама: форма читает её из браузера (lib/attribution).
+// ссылка сразу к полям. С 10.12.2026 форма открыта модалкой поверх главной,
+// как после кнопки «Записаться» (см. LandingBookingModal). Адрес здесь НЕ
+// чистим: он короткий, человеческий и ведёт именно туда, где гость стоит.
+// Заявка увезёт метку сама: форма читает её из браузера (lib/attribution).
 async function TaggedBookingLanding({
+  locale,
   src,
   via,
   serviceCode,
 }: {
+  locale: string;
   src: string;
   via: "i" | "b";
   serviceCode: string;
 }) {
-  const t = await getTranslations("BookingLanding");
   const services = await getActiveServices();
   // Ищем по code, а не по названию: названия услуг переводятся и правятся в
   // админке. Услугу из настройки канала скрыли или удалили: ставим базовое
@@ -154,20 +162,8 @@ async function TaggedBookingLanding({
   return (
     <>
       <LinkMark src={src} via={via} />
-
-      <Section className="pt-10 sm:pt-14">
-        <Container>
-          <div className="mx-auto max-w-lg">
-            <h1 className="text-3xl font-bold leading-tight sm:text-4xl">
-              {t("title")}
-            </h1>
-            <p className="mt-3 text-lg text-muted">{t("text")}</p>
-            <div className="mt-8 rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-              <BookingForm services={services} defaultServiceId={defaultServiceId} />
-            </div>
-          </div>
-        </Container>
-      </Section>
+      <Home.default params={Promise.resolve({ locale })} />
+      <LandingBookingModal services={services} defaultServiceId={defaultServiceId} />
     </>
   );
 }
