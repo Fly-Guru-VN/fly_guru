@@ -80,7 +80,10 @@
     "prepayWhyText": "我们在海滩按到场顺序安排。预约意味着教练和水翼板专门为您等候，这个时间我们会婉拒其他客人。",
     "prepayRefund": "如因天气等原因由我们取消，预付款全额退还。您在前一天 20:00 前取消，也全额退还。之后的退款将视情况个别商定。",
     "commentAdd": "备注",
-    "certificateAdd": "我有礼品券"
+    "certificateAdd": "我有礼品券",
+    "consentPrivacy": "我同意<link>隐私政策</link>",
+    "consentTerms": "我接受<link>骑行规则与风险承担</link>",
+    "consentRequired": "请勾选两项：未经您的同意，我们无法接受预约。"
   },
   "Common": {
     "book": "立即预约",
@@ -313,7 +316,9 @@
     "sendError": "发送失败。请通过上面的按钮在聊天软件里给我们留言。",
     "successTitle": "请求已发送",
     "successText": "谢谢！我们会联系您，告知库存、最终价格和到货时间。",
-    "done": "好的"
+    "done": "好的",
+    "consentPrivacy": "我同意<link>隐私政策</link>",
+    "consentRequired": "请勾选此项：未经您的同意，我们无法接受请求。"
   },
   "ShopCatalog": {
     "lift5-f": {

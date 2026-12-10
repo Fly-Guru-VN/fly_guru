@@ -80,7 +80,10 @@
     "prepayWhyText": "Am Strand arbeiten wir nach Reihenfolge der Ankunft. Eine Reservierung heißt: Ein Lehrer und ein Foil warten auf Sie, und anderen Gästen sagen wir für diese Zeit ab.",
     "prepayRefund": "Sagen wir ab, etwa wegen des Wetters, erstatten wir die Anzahlung vollständig. Sagen Sie bis 20:00 Uhr am Vortag ab, ebenfalls vollständig. Danach entscheiden wir im Einzelfall.",
     "commentAdd": "Kommentar",
-    "certificateAdd": "Ich habe einen Gutschein"
+    "certificateAdd": "Ich habe einen Gutschein",
+    "consentPrivacy": "Ich stimme der <link>Datenschutzerklärung</link> zu",
+    "consentTerms": "Ich akzeptiere die <link>Fahrregeln und Risikoübernahme</link>",
+    "consentRequired": "Bitte setzen Sie beide Häkchen: Ohne Ihre Zustimmung können wir die Buchung nicht annehmen."
   },
   "Common": {
     "book": "Jetzt buchen",
@@ -313,7 +316,9 @@
     "sendError": "Senden hat nicht geklappt. Schreiben Sie uns bitte im Messenger — die Buttons sind oben.",
     "successTitle": "Anfrage gesendet",
     "successText": "Danke! Wir melden uns und informieren Sie über Verfügbarkeit, Endpreis und Lieferzeit.",
-    "done": "OK"
+    "done": "OK",
+    "consentPrivacy": "Ich stimme der <link>Datenschutzerklärung</link> zu",
+    "consentRequired": "Bitte setzen Sie das Häkchen: Ohne Ihre Zustimmung können wir die Anfrage nicht annehmen."
   },
   "ShopCatalog": {
     "lift5-f": {

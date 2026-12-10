@@ -19,6 +19,9 @@ interface BookingPayload {
   certificateCode?: string; // номер подарочного сертификата (0059), необязателен
   locale?: string; // язык сайта, на котором гость заполнял форму (0060)
   honeypot?: string; // поле-ловушка: у живого человека всегда пустое
+  // Гость отметил обе галочки: Политика и Правила катания. Без этого заявку
+  // не принимаем. Время и версии документов ставит сервер (lib/legal).
+  consent?: boolean;
   // Метки источника, собранные на клиенте (см. lib/attribution.ts):
   ref_code?: string | null;
   src?: string | null;
@@ -62,7 +65,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 3. Всё остальное — общие правила заявки (lib/bookings).
+  // 3. Согласие с Политикой и Правилами. Форма не отправляет заявку без
+  //    галочек, но проверка в браузере обходится прямым запросом, а заявка
+  //    без согласия нам не нужна вовсе (декрет 356/2025, ст. 6).
+  if (body.consent !== true) {
+    return NextResponse.json(
+      { ok: false, error: "consent_required" },
+      { status: 400 },
+    );
+  }
+
+  // 4. Всё остальное — общие правила заявки (lib/bookings).
   const result = await createBooking({
     clientName: trimField(body.clientName, 100) ?? "",
     contact: trimField(body.contact, 40) ?? "",
@@ -80,6 +93,7 @@ export async function POST(req: NextRequest) {
     refCode: body.ref_code ?? null,
     src: body.src ?? null,
     utm: cleanUtm(body.utm),
+    consent: true,
   });
 
   if (!result.ok) {

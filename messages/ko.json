@@ -80,7 +80,10 @@
     "prepayWhyText": "해변에서는 도착 순서대로 진행합니다. 예약하시면 강사와 포일이 고객님을 기다리고, 그 시간에는 다른 손님을 받지 않습니다.",
     "prepayRefund": "날씨 등으로 저희가 취소하면 전액 환불해 드립니다. 전날 20:00 전에 취소하셔도 전액 환불됩니다. 그 이후에는 개별적으로 결정합니다.",
     "commentAdd": "메모",
-    "certificateAdd": "상품권이 있어요"
+    "certificateAdd": "상품권이 있어요",
+    "consentPrivacy": "<link>개인정보 처리방침</link>에 동의합니다",
+    "consentTerms": "<link>탑승 규칙 및 위험 인수</link>를 수락합니다",
+    "consentRequired": "두 항목에 모두 체크해 주세요. 동의 없이는 예약을 접수할 수 없습니다."
   },
   "Common": {
     "book": "예약하기",
@@ -313,7 +316,9 @@
     "sendError": "전송에 실패했습니다. 위의 버튼으로 메신저에 메시지를 보내 주세요.",
     "successTitle": "요청이 전송되었습니다",
     "successText": "감사합니다! 연락드려 재고, 최종 가격, 소요 기간을 안내해 드리겠습니다.",
-    "done": "확인"
+    "done": "확인",
+    "consentPrivacy": "<link>개인정보 처리방침</link>에 동의합니다",
+    "consentRequired": "항목에 체크해 주세요. 동의 없이는 요청을 접수할 수 없습니다."
   },
   "ShopCatalog": {
     "lift5-f": {

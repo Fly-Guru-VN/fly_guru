@@ -80,7 +80,10 @@
     "prepayWhyText": "Trên bãi biển chúng tôi phục vụ theo thứ tự đến trước. Đặt giờ nghĩa là huấn luyện viên và ván foil chờ riêng bạn, và chúng tôi từ chối khách khác vào giờ đó.",
     "prepayRefund": "Nếu chúng tôi hủy, ví dụ do thời tiết, bạn được hoàn cọc toàn bộ. Nếu bạn hủy trước 20:00 ngày hôm trước, cũng được hoàn toàn bộ. Sau đó, việc hoàn cọc sẽ được xem xét riêng.",
     "commentAdd": "Ghi chú",
-    "certificateAdd": "Tôi có phiếu quà tặng"
+    "certificateAdd": "Tôi có phiếu quà tặng",
+    "consentPrivacy": "Tôi đồng ý với <link>Chính sách bảo mật</link>",
+    "consentTerms": "Tôi chấp nhận <link>Quy định trượt và chấp nhận rủi ro</link>",
+    "consentRequired": "Vui lòng đánh dấu cả hai ô: chúng tôi không thể nhận đặt chỗ khi chưa có sự đồng ý của bạn."
   },
   "Common": {
     "book": "Đặt lịch",
@@ -313,7 +316,9 @@
     "sendError": "Gửi không thành công. Hãy nhắn cho chúng tôi — các nút ở phía trên.",
     "successTitle": "Đã gửi yêu cầu",
     "successText": "Cảm ơn bạn! Chúng tôi sẽ liên hệ và báo về hàng có sẵn, giá cuối cùng và thời gian giao.",
-    "done": "Đồng ý"
+    "done": "Đồng ý",
+    "consentPrivacy": "Tôi đồng ý với <link>Chính sách bảo mật</link>",
+    "consentRequired": "Vui lòng đánh dấu ô: chúng tôi không thể nhận yêu cầu khi chưa có sự đồng ý của bạn."
   },
   "ShopCatalog": {
     "lift5-f": {

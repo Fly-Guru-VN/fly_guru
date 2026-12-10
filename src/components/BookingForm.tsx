@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { trackEvent } from "@/lib/analytics";
 import { forgetRefCode, getAttributionForBooking } from "@/lib/attribution";
 import { isValidPhone } from "@/lib/phone";
@@ -49,7 +49,7 @@ const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 const labelClass = "mb-1 block text-sm font-medium";
 
-type Status = "idle" | "submitting" | "error" | "badPhone";
+type Status = "idle" | "submitting" | "error" | "badPhone" | "noConsent";
 
 // Подарочный сертификат (0059). Гость вводит номер с бумажного бланка, и
 // услуга подставляется сама — она у сертификата своя и выбору не подлежит.
@@ -82,6 +82,10 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
   const [time, setTime] = useState("");
   const [showComment, setShowComment] = useState(false);
   const [showCert, setShowCert] = useState(false);
+  // Согласия (Политика и Правила катания). Не отмечены заранее: согласие
+  // «по умолчанию» запрещает декрет Вьетнама 356/2025, ст. 6.3.
+  const [consentPrivacy, setConsentPrivacy] = useState(false);
+  const [consentTerms, setConsentTerms] = useState(false);
 
   // По чьей ссылке пришёл гость: от тарифа агента зависит размер скидки на
   // карточках услуг, ссылка члена клуба даёт −1 млн на абонемент новому гостю.
@@ -168,6 +172,12 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
       setStatus("badPhone");
       return;
     }
+    // Без обеих галочек заявку не шлём. Кнопку при этом не гасим: серая
+    // кнопка без объяснения хуже, чем подсказка, что именно не так.
+    if (!consentPrivacy || !consentTerms) {
+      setStatus("noConsent");
+      return;
+    }
     setStatus("submitting");
 
     // Собираем значения полей из формы.
@@ -193,6 +203,9 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
       certificateCode: certCode.trim(),
       locale,
       honeypot: String(data.get("company") ?? ""), // поле-ловушка (см. ниже)
+      // Гость отметил обе галочки. Время согласия и версии документов ставит
+      // сервер: доказывать согласие обязана школа, браузеру тут не верим.
+      consent: true,
       ref_code: refCode || attribution.ref_code,
       src: attribution.src,
       utm: attribution.utm,
@@ -209,6 +222,12 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
         // ввёл кто-то ещё. Это не поломка сети, и гостю надо сказать именно
         // про номер, а не «попробуйте ещё раз».
         const failed = (await res.json().catch(() => null)) as { error?: string } | null;
+        // Сервер не нашёл согласия (старая вкладка до выкатки галочек и т. п.):
+        // показываем ту же подсказку, что и без галочек.
+        if (failed?.error === "consent_required") {
+          setStatus("noConsent");
+          return;
+        }
         const reason = failed?.error?.startsWith("certificate_")
           ? failed.error.slice("certificate_".length)
           : null;
@@ -505,6 +524,48 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
           {cert.kind === "bad" && <p className="mt-1 text-sm text-red-600">{cert.message}</p>}
         </div>
       )}
+
+      {/* Согласия прямо над кнопкой: их видно в момент отправки, а не где-то
+          выше. Документы открываются в новой вкладке, чтобы заполненная
+          форма не потерялась. Ссылка внутри label галочку не переключает. */}
+      <div className="space-y-2 text-sm leading-snug">
+        {(
+          [
+            ["consentPrivacy", "/privacy", consentPrivacy, setConsentPrivacy],
+            ["consentTerms", "/terms", consentTerms, setConsentTerms],
+          ] as const
+        ).map(([key, href, checked, setChecked]) => (
+          <label key={key} className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => {
+                setChecked(e.target.checked);
+                if (status === "noConsent") setStatus("idle");
+              }}
+              aria-invalid={(status === "noConsent" && !checked) || undefined}
+              className="mt-px h-[18px] w-[18px] shrink-0 cursor-pointer accent-primary"
+            />
+            <span>
+              {t.rich(key, {
+                link: (chunks) => (
+                  <Link
+                    href={href}
+                    target="_blank"
+                    rel="noopener"
+                    className="font-semibold text-primary underline underline-offset-2"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </span>
+          </label>
+        ))}
+        {status === "noConsent" && (
+          <p className="text-red-600">{t("consentRequired")}</p>
+        )}
+      </div>
 
       <button
         type="submit"

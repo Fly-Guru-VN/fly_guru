@@ -80,7 +80,10 @@
     "prepayWhyText": "On the beach we work on a first-come, first-served basis. A booking means an instructor and a foil are waiting for you, and we turn other guests away for that time.",
     "prepayRefund": "If we cancel, for example because of the weather, you get a full refund. If you cancel before 8 pm the day before, you also get a full refund. After that, refunds are decided case by case.",
     "commentAdd": "Comment",
-    "certificateAdd": "I have a certificate"
+    "certificateAdd": "I have a certificate",
+    "consentPrivacy": "I agree to the <link>Privacy Policy</link>",
+    "consentTerms": "I accept the <link>Riding Rules and Assumption of Risk</link>",
+    "consentRequired": "Please tick both boxes: we can't accept a booking without your consent."
   },
   "Common": {
     "book": "Book now",
@@ -313,7 +316,9 @@
     "sendError": "Couldn't send it. Please message us instead — the buttons are above.",
     "successTitle": "Request sent",
     "successText": "Thank you! We will get in touch and tell you about availability, the final price and delivery times.",
-    "done": "OK"
+    "done": "OK",
+    "consentPrivacy": "I agree to the <link>Privacy Policy</link>",
+    "consentRequired": "Please tick the box: we can't accept a request without your consent."
   },
   "ShopCatalog": {
     "lift5-f": {

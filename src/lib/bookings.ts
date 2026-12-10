@@ -4,6 +4,7 @@ import { isValidPhone, normalizeTelegram, phoneDigits } from "@/lib/phone";
 import { resolveRefOwners, refOwnerLabel, type RefOwner } from "@/lib/refOwner";
 import { firstBasicTrainingByPhone } from "@/lib/agentReward";
 import { sendBookingNotification } from "@/lib/telegram";
+import { bookingConsentRecord } from "@/lib/legal";
 import { isSiteBookingSlot } from "@/lib/bookingWindow";
 import { formatCertificateCode, normalizeCertificateCode } from "@/lib/certificateCode";
 import {
@@ -48,6 +49,10 @@ export interface NewBooking {
   // Язык сайта, на котором гость заполнял форму (0060). Кабинет агента его не
   // передаёт — там заявку заводит сотрудник, и язык гостя он знает и так.
   locale?: string | null;
+  // Гость сам отметил согласие с Политикой и Правилами в форме сайта (0075).
+  // Время и версии документов ставит этот файл. Кабинеты (агент, админ,
+  // механик) флаг не передают: там гость форму не заполнял, поля пустые.
+  consent?: boolean;
 }
 
 export type BookingResult =
@@ -201,6 +206,7 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
       internal_note: internalNote,
       public_note: publicNote,
       locale,
+      ...(input.consent ? bookingConsentRecord() : {}),
     })
     .select("id, booking_no")
     .single();

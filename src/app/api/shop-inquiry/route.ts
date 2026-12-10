@@ -21,6 +21,7 @@ interface ShopInquiryPayload {
   comment?: string;
   locale?: string;
   honeypot?: string; // поле-ловушка: у живого человека всегда пустое
+  consent?: boolean; // галочка «согласен с Политикой конфиденциальности»
 }
 
 const MESSENGERS = new Set(["WhatsApp", "Telegram", "Zalo"]);
@@ -40,6 +41,12 @@ export async function POST(req: NextRequest) {
 
   if (!checkRateLimit(`shop:${clientIp(req.headers)}`)) {
     return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
+  }
+
+  // Имя и телефон из этой формы тоже персональные данные (п. 4.3 Политики):
+  // без согласия запрос не берём, даже если галочку обошли прямым запросом.
+  if (body.consent !== true) {
+    return NextResponse.json({ ok: false, error: "consent_required" }, { status: 400 });
   }
 
   const clientName = trimField(body.clientName, 100);

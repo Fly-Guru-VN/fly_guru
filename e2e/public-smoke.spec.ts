@@ -18,6 +18,8 @@ const publicPages = [
   { path: "/shop/lift5", name: "карточка доски" },
   { path: "/shop/blowfish", name: "карточка аксессуара" },
   { path: "/journal", name: "журнал" },
+  { path: "/privacy", name: "политика конфиденциальности" },
+  { path: "/terms", name: "правила катания" },
 ];
 
 for (const pageInfo of publicPages) {
@@ -118,4 +120,54 @@ test("шапка на ПК: «Журнал» в ряду, «Отзывы» и в
   await expect(menu.locator('a[href="/login"]')).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
+});
+
+// Документы и согласия (10.12.2026). Заявку с согласием тест НЕ шлёт: dev-сервер
+// смотрит в боевую базу. Проверяем только отказы, они до базы не доходят.
+test("документы: на de открывается английский текст", async ({ page }) => {
+  await page.goto("/de/privacy", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("article h1")).toHaveText("FlyGuru Privacy Policy");
+  await expect(page.locator("article")).toHaveAttribute("lang", "en");
+  await expect(page.locator("article")).not.toContainText("[publication date]");
+});
+
+test("заявка и магазин без согласия отклоняются сервером", async ({ request }) => {
+  const booking = await request.post("/api/bookings", {
+    data: { clientName: "e2e", contact: "0901234567" },
+  });
+  expect(booking.status()).toBe(400);
+  expect((await booking.json()).error).toBe("consent_required");
+  const shop = await request.post("/api/shop-inquiry", {
+    data: { clientName: "e2e", contact: "0901234567" },
+  });
+  expect(shop.status()).toBe(400);
+  expect((await shop.json()).error).toBe("consent_required");
+});
+
+test("форма записи без галочек не отправляется", async ({ page }) => {
+  let sent = false;
+  await page.route("**/api/bookings", (route) => {
+    sent = true;
+    return route.abort();
+  });
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.locator("main").getByRole("button", { name: "Записаться" }).first().click();
+  const form = page.getByRole("dialog").locator("form");
+  await form.locator("#clientName").fill("e2e");
+  await form.locator("#contact").fill("0901234567");
+  await form.locator('button[type="submit"]').click();
+  await expect(form.locator('input[type="checkbox"]').first()).toHaveAttribute("aria-invalid", "true");
+  expect(sent).toBe(false);
+});
+
+test("баннер cookie: выбор запоминается и открывается снова из подвала", async ({ page }) => {
+  await page.goto("/contacts", { waitUntil: "networkidle" });
+  const banner = page.getByRole("region", { name: "Cookie" });
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: "Отказаться" }).click();
+  await expect(banner).toHaveCount(0);
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(banner).toHaveCount(0);
+  await page.locator("footer").getByRole("button", { name: "Настройки cookie" }).click();
+  await expect(banner).toBeVisible();
 });

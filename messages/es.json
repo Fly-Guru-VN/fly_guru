@@ -80,7 +80,10 @@
     "prepayWhyText": "En la playa atendemos por orden de llegada. Una reserva significa que un instructor y un foil te esperan a ti, y a otros clientes les decimos que no para esa hora.",
     "prepayRefund": "Si cancelamos nosotros, por ejemplo por el tiempo, te devolvemos el anticipo completo. Si cancelas antes de las 20:00 del día anterior, también te lo devolvemos completo. Después, lo decidimos caso por caso.",
     "commentAdd": "Comentario",
-    "certificateAdd": "Tengo un certificado"
+    "certificateAdd": "Tengo un certificado",
+    "consentPrivacy": "Acepto la <link>Política de privacidad</link>",
+    "consentTerms": "Acepto las <link>Normas de navegación y asunción de riesgos</link>",
+    "consentRequired": "Marca las dos casillas: sin tu consentimiento no podemos aceptar la reserva."
   },
   "Common": {
     "book": "Reservar",
@@ -313,7 +316,9 @@
     "sendError": "No se pudo enviar. Escríbenos por mensajería: los botones están arriba.",
     "successTitle": "Solicitud enviada",
     "successText": "¡Gracias! Te contactaremos para contarte la disponibilidad, el precio final y los plazos.",
-    "done": "De acuerdo"
+    "done": "De acuerdo",
+    "consentPrivacy": "Acepto la <link>Política de privacidad</link>",
+    "consentRequired": "Marca la casilla: sin tu consentimiento no podemos aceptar la solicitud."
   },
   "ShopCatalog": {
     "lift5-f": {

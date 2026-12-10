@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { contacts } from "@/content/contacts";
+import { Link } from "@/i18n/navigation";
 import { trackEvent } from "@/lib/analytics";
 import { isValidPhone } from "@/lib/phone";
 import { formatUsd, resolveShopSelection, type ShopSelection } from "@/lib/shop";
@@ -23,7 +24,7 @@ const MESSENGERS = ["WhatsApp", "Telegram", "Zalo"] as const;
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
-type Status = "idle" | "submitting" | "error" | "badPhone" | "sent";
+type Status = "idle" | "submitting" | "error" | "badPhone" | "noConsent" | "sent";
 
 export function ShopInquiryModal({
   selection,
@@ -39,6 +40,9 @@ export function ShopInquiryModal({
   const panelRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [phone, setPhone] = useState("");
+  // Согласие с Политикой: имя и телефон здесь тоже персональные данные
+  // (п. 4.3 Политики). Не отмечено заранее, как в форме записи.
+  const [consent, setConsent] = useState(false);
 
   const item = resolveShopSelection(selection);
   const productKey = item?.productId ?? "consult";
@@ -79,6 +83,10 @@ export function ShopInquiryModal({
       setStatus("badPhone");
       return;
     }
+    if (!consent) {
+      setStatus("noConsent");
+      return;
+    }
     setStatus("submitting");
     const data = new FormData(e.currentTarget);
     try {
@@ -93,6 +101,7 @@ export function ShopInquiryModal({
           comment: String(data.get("comment") ?? ""),
           locale,
           honeypot: String(data.get("company") ?? ""),
+          consent: true,
         }),
       });
       if (!res.ok) throw new Error("request failed");
@@ -258,6 +267,40 @@ export function ShopInquiryModal({
                     placeholder={t("commentPlaceholder")}
                     className={inputClass}
                   />
+                </div>
+
+                {/* Документ открывается в новой вкладке, чтобы заполненная
+                    форма не потерялась. */}
+                <div className="text-sm leading-snug">
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(e) => {
+                        setConsent(e.target.checked);
+                        if (status === "noConsent") setStatus("idle");
+                      }}
+                      aria-invalid={(status === "noConsent" && !consent) || undefined}
+                      className="mt-px h-[18px] w-[18px] shrink-0 cursor-pointer accent-primary"
+                    />
+                    <span>
+                      {t.rich("consentPrivacy", {
+                        link: (chunks) => (
+                          <Link
+                            href="/privacy"
+                            target="_blank"
+                            rel="noopener"
+                            className="font-semibold text-primary underline underline-offset-2"
+                          >
+                            {chunks}
+                          </Link>
+                        ),
+                      })}
+                    </span>
+                  </label>
+                  {status === "noConsent" && (
+                    <p className="mt-2 text-red-600">{t("consentRequired")}</p>
+                  )}
                 </div>
 
                 <button
