@@ -52,5 +52,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# локальный handoff ревизии Codex, в репозиторий не нужен
-claude_codex_rewie_info.md
+# личные правила работы с агентом, только локально
+/CLAUDE.local.md
