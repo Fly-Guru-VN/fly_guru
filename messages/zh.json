@@ -126,7 +126,7 @@
     },
     "excursion-kid": {
       "name": "海龟岛亲子出海",
-      "note": "儿童 4–10 岁，体重不超过 40 公斤。陪同的成人须能熟练驾驶 e-foil。",
+      "note": "儿童 4–14 岁，体重不超过 40 公斤。陪同的成人须能熟练驾驶 e-foil。",
       "blurb": "孩子与教练同乘一块板飞往海岛，您驾驶自己的板在旁同行。"
     },
     "safari": {
@@ -690,7 +690,7 @@
       },
       "where": {
         "q": "你们在哪里骑？",
-        "a": "基地在芽庄的 Maryna Beach Club，一处封闭海湾。出海行程也从这里出发：海龟岛、猴岛和几处无人海滩。"
+        "a": "基地在芽庄的 Marina Beach Club，一处封闭海湾。出海行程也从这里出发：海龟岛、猴岛和几处无人海滩。"
       }
     }
   },
@@ -879,10 +879,10 @@
   },
   "Contacts": {
     "metaTitle": "联系方式与交通 —— FlyGuru 芽庄",
-    "metaDescription": "Maryna Beach Club，芽庄。我们帮您选择合适的项目和时间。",
+    "metaDescription": "Marina Beach Club，芽庄。我们帮您选择合适的项目和时间。",
     "hours": "每天 8:30 – 18:00",
-    "address": "Maryna Beach Club，芽庄，越南",
-    "place": "芽庄 · Maryna Beach Club",
+    "address": "Marina Beach Club，芽庄，越南",
+    "place": "芽庄 · Marina Beach Club",
     "eyebrow": "联系方式",
     "title": "随时联系我们",
     "lead": "我们会帮您挑选合适的课程形式、安排时间，并带给您难忘的感受！",
@@ -891,7 +891,7 @@
     "write": "发消息",
     "marqueeMessengers": "WhatsApp · Telegram · Zalo",
     "marqueeFast": "几条消息就能约好",
-    "mapTitle": "地图上的 FlyGuru —— Maryna Beach Club，芽庄",
+    "mapTitle": "地图上的 FlyGuru —— Marina Beach Club，芽庄",
     "route": "打开导航",
     "socialTitle": "关注我们的社交账号",
     "socialText": "我们也努力经营社交账号，尽可能把自己感受到的一切传达给您。",
@@ -962,7 +962,7 @@
   },
   "Meta": {
     "title": "芽庄电动水翼板教学 —— FlyGuru 学校",
-    "description": "在芽庄 Maryna Beach Club 学习电动水翼板、体验双人飞行。90% 的学员第一节课就能骑起来。"
+    "description": "在芽庄 Marina Beach Club 学习电动水翼板、体验双人飞行。90% 的学员第一节课就能骑起来。"
   },
   "Journal": {
     "metaTitle": "FlyGuru 杂志 —— 电动水翼板文章与资讯",

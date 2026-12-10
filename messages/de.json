@@ -126,7 +126,7 @@
     },
     "excursion-kid": {
       "name": "Kinder-Tour zur Schildkröteninsel",
-      "note": "Kinder von 4–10 Jahren, bis 40 kg. Die erwachsene Begleitperson muss sicher E-Foil fahren können.",
+      "note": "Kinder von 4–14 Jahren, bis 40 kg. Die erwachsene Begleitperson muss sicher E-Foil fahren können.",
       "blurb": "Ihr Kind fliegt im Tandem mit einem Trainer zur Insel, Sie fahren auf Ihrem eigenen Board nebenher."
     },
     "safari": {
@@ -690,7 +690,7 @@
       },
       "where": {
         "q": "Wo fahrt ihr?",
-        "a": "Unsere Basis ist der Maryna Beach Club in Nha Trang, in einer geschützten Bucht. Die Touren starten ebenfalls dort: zur Schildkröteninsel, zur Affeninsel und zu einsamen Stränden."
+        "a": "Unsere Basis ist der Marina Beach Club in Nha Trang, in einer geschützten Bucht. Die Touren starten ebenfalls dort: zur Schildkröteninsel, zur Affeninsel und zu einsamen Stränden."
       }
     }
   },
@@ -879,10 +879,10 @@
   },
   "Contacts": {
     "metaTitle": "Kontakt und Anfahrt — FlyGuru Nha Trang",
-    "metaDescription": "Maryna Beach Club, Nha Trang. Wir helfen Ihnen, Format und Termin zu wählen.",
+    "metaDescription": "Marina Beach Club, Nha Trang. Wir helfen Ihnen, Format und Termin zu wählen.",
     "hours": "Täglich 8:30 – 18:00 Uhr",
-    "address": "Maryna Beach Club, Nha Trang, Vietnam",
-    "place": "Nha Trang · Maryna Beach Club",
+    "address": "Marina Beach Club, Nha Trang, Vietnam",
+    "place": "Nha Trang · Marina Beach Club",
     "eyebrow": "Kontakt",
     "title": "Wir sind immer erreichbar",
     "lead": "Wir helfen Ihnen, das passende Format zu wählen, finden einen Termin und schenken Ihnen großartige Momente!",
@@ -891,7 +891,7 @@
     "write": "Schreiben",
     "marqueeMessengers": "WhatsApp · Telegram · Zalo",
     "marqueeFast": "In zwei Nachrichten gebucht",
-    "mapTitle": "FlyGuru auf der Karte — Maryna Beach Club, Nha Trang",
+    "mapTitle": "FlyGuru auf der Karte — Marina Beach Club, Nha Trang",
     "route": "Route öffnen",
     "socialTitle": "Wir in den sozialen Netzwerken",
     "socialText": "Wir pflegen unsere Kanäle, um so viel wie möglich von dem Gefühl weiterzugeben, das wir selbst erleben.",
@@ -962,7 +962,7 @@
   },
   "Meta": {
     "title": "eFoil-Kurse in Nha Trang — FlyGuru Schule",
-    "description": "eFoil-Kurse und Tandemfahrten in Nha Trang, Maryna Beach Club. 90 % der Teilnehmer fahren schon in der ersten Stunde."
+    "description": "eFoil-Kurse und Tandemfahrten in Nha Trang, Marina Beach Club. 90 % der Teilnehmer fahren schon in der ersten Stunde."
   },
   "Journal": {
     "metaTitle": "FlyGuru Magazin — Artikel und News rund ums eFoil",

@@ -126,7 +126,7 @@
     },
     "excursion-kid": {
       "name": "Kids' excursion to Turtle Island",
-      "note": "Child aged 4–10, up to 40 kg. The accompanying adult must be a confident e-foil rider.",
+      "note": "Child aged 4–14, up to 40 kg. The accompanying adult must be a confident e-foil rider.",
       "blurb": "Your child rides to the island in tandem with an instructor while you fly alongside on your own board."
     },
     "safari": {
@@ -690,7 +690,7 @@
       },
       "where": {
         "q": "Where do you ride?",
-        "a": "Our base is Maryna Beach Club in Nha Trang, in a sheltered bay. Trips start from there too: Turtle Island, Monkey Island and the wild beaches."
+        "a": "Our base is Marina Beach Club in Nha Trang, in a sheltered bay. Trips start from there too: Turtle Island, Monkey Island and the wild beaches."
       }
     }
   },
@@ -879,10 +879,10 @@
   },
   "Contacts": {
     "metaTitle": "Contacts and directions — FlyGuru Nha Trang",
-    "metaDescription": "Maryna Beach Club, Nha Trang. We'll help you pick a format and a time.",
+    "metaDescription": "Marina Beach Club, Nha Trang. We'll help you pick a format and a time.",
     "hours": "Daily 8:30 – 18:00",
-    "address": "Maryna Beach Club, Nha Trang, Vietnam",
-    "place": "Nha Trang · Maryna Beach Club",
+    "address": "Marina Beach Club, Nha Trang, Vietnam",
+    "place": "Nha Trang · Marina Beach Club",
     "eyebrow": "Contacts",
     "title": "We are always in touch",
     "lead": "We will help you pick the right format, find a time and give you a great time on the water!",
@@ -891,7 +891,7 @@
     "write": "Message",
     "marqueeMessengers": "WhatsApp · Telegram · Zalo",
     "marqueeFast": "Booked in a couple of messages",
-    "mapTitle": "FlyGuru on the map — Maryna Beach Club, Nha Trang",
+    "mapTitle": "FlyGuru on the map — Marina Beach Club, Nha Trang",
     "route": "Get directions",
     "socialTitle": "Find us on social media",
     "socialText": "We also do our best to run our social accounts, to pass on as much of the feeling as we can.",
@@ -962,7 +962,7 @@
   },
   "Meta": {
     "title": "eFoil lessons in Nha Trang — FlyGuru school",
-    "description": "eFoil lessons and tandem rides in Nha Trang, Maryna Beach Club. 90% of students ride in their first lesson."
+    "description": "eFoil lessons and tandem rides in Nha Trang, Marina Beach Club. 90% of students ride in their first lesson."
   },
   "Journal": {
     "metaTitle": "FlyGuru Journal — eFoil articles and news",

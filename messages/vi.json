@@ -126,7 +126,7 @@
     },
     "excursion-kid": {
       "name": "Tour đảo Rùa cho trẻ em",
-      "note": "Trẻ từ 4–10 tuổi, nặng tối đa 40 kg. Người lớn đi kèm phải tự tin lái e-foil.",
+      "note": "Trẻ từ 4–14 tuổi, nặng tối đa 40 kg. Người lớn đi kèm phải tự tin lái e-foil.",
       "blurb": "Bé bay ra đảo cùng huấn luyện viên trên một ván, còn bạn đi bên cạnh trên ván của mình."
     },
     "safari": {
@@ -690,7 +690,7 @@
       },
       "where": {
         "q": "Các bạn lái ở đâu?",
-        "a": "Cơ sở của chúng tôi là Maryna Beach Club ở Nha Trang, trong một vịnh kín. Các chuyến tour cũng khởi hành từ đó: đảo Rùa, đảo Khỉ và các bãi biển hoang."
+        "a": "Cơ sở của chúng tôi là Marina Beach Club ở Nha Trang, trong một vịnh kín. Các chuyến tour cũng khởi hành từ đó: đảo Rùa, đảo Khỉ và các bãi biển hoang."
       }
     }
   },
@@ -879,10 +879,10 @@
   },
   "Contacts": {
     "metaTitle": "Liên hệ và đường đi — FlyGuru Nha Trang",
-    "metaDescription": "Maryna Beach Club, Nha Trang. Chúng tôi sẽ giúp bạn chọn hình thức và thời gian phù hợp.",
+    "metaDescription": "Marina Beach Club, Nha Trang. Chúng tôi sẽ giúp bạn chọn hình thức và thời gian phù hợp.",
     "hours": "Hằng ngày 8:30 – 18:00",
-    "address": "Maryna Beach Club, Nha Trang, Việt Nam",
-    "place": "Nha Trang · Maryna Beach Club",
+    "address": "Marina Beach Club, Nha Trang, Việt Nam",
+    "place": "Nha Trang · Marina Beach Club",
     "eyebrow": "Liên hệ",
     "title": "Chúng tôi luôn sẵn sàng",
     "lead": "Chúng tôi sẽ giúp bạn chọn hình thức phù hợp, sắp xếp thời gian và mang lại những cảm xúc tuyệt vời!",
@@ -891,7 +891,7 @@
     "write": "Nhắn tin",
     "marqueeMessengers": "WhatsApp · Telegram · Zalo",
     "marqueeFast": "Đặt lịch chỉ trong vài tin nhắn",
-    "mapTitle": "FlyGuru trên bản đồ — Maryna Beach Club, Nha Trang",
+    "mapTitle": "FlyGuru trên bản đồ — Marina Beach Club, Nha Trang",
     "route": "Mở chỉ đường",
     "socialTitle": "Chúng tôi trên mạng xã hội",
     "socialText": "Chúng tôi cũng cố gắng duy trì mạng xã hội để truyền tải trọn vẹn nhất những cảm xúc mà chính chúng tôi trải qua.",
@@ -962,7 +962,7 @@
   },
   "Meta": {
     "title": "Học lái eFoil tại Nha Trang — trường FlyGuru",
-    "description": "Học lái và bay đôi eFoil tại Nha Trang, Maryna Beach Club. 90% học viên lái được ngay buổi đầu tiên."
+    "description": "Học lái và bay đôi eFoil tại Nha Trang, Marina Beach Club. 90% học viên lái được ngay buổi đầu tiên."
   },
   "Journal": {
     "metaTitle": "Tạp chí FlyGuru — bài viết và tin tức về eFoil",

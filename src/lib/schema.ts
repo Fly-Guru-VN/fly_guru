@@ -59,7 +59,7 @@ export function businessSchema(description: string, priceRange?: string) {
     email: contacts.email,
     address: {
       "@type": "PostalAddress",
-      streetAddress: "Maryna Beach Club",
+      streetAddress: "Marina Beach Club",
       addressLocality: "Nha Trang",
       addressRegion: "Khánh Hòa",
       addressCountry: "VN",

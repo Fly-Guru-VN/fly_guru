@@ -502,7 +502,7 @@ export default async function ReviewsPage({
             <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
               {/* Ведём в карточку школы, а не на /contacts: человек дочитал
                   чужие отзывы, и это ровно тот момент, когда пишут свой. Раньше
-                  здесь была ссылка на контакты, а оттуда карта вела на Maryna
+                  здесь была ссылка на контакты, а оттуда карта вела на Marina
                   Beach Club — то есть отзыв уходил чужому бизнесу. */}
               <TrackedLink
                 href={contacts.mapLink}
