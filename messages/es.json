@@ -989,5 +989,9 @@
     "text": "Utilizamos cookies de Google Analytics para analizar el tráfico del sitio web. Solo se cargan con su consentimiento. Más información en la <link>Política de privacidad</link>.",
     "accept": "Aceptar",
     "decline": "Rechazar"
+  },
+  "Legal": {
+    "privacyDescription": "Qué datos personales recoge la escuela de eFoil FlyGuru, para qué, dónde se guardan y cómo obtener una copia o pedir su eliminación.",
+    "termsDescription": "Requisitos para participar, contraindicaciones, normas en el agua, riesgos, anticipo y cancelación en la escuela de eFoil FlyGuru."
   }
 }

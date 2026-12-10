@@ -23,6 +23,10 @@ const PAGES: { path: string; priority: number; changeFrequency: "weekly" | "mont
   { path: "/reviews", priority: 0.6, changeFrequency: "weekly" },
   { path: "/contacts", priority: 0.5, changeFrequency: "monthly" },
   { path: "/shop", priority: 0.7, changeFrequency: "weekly" },
+  // Политика и Правила (10.12.2026): нужны в индексе, чтобы их находили по
+  // названию, но важнее любой страницы услуг они не становятся.
+  { path: "/privacy", priority: 0.2, changeFrequency: "monthly" },
+  { path: "/terms", priority: 0.2, changeFrequency: "monthly" },
   ...shopProducts.map((p) => ({
     path: `/shop/${p.id}`,
     priority: 0.5,

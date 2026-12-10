@@ -989,5 +989,9 @@
     "text": "We use Google Analytics cookies to analyse website traffic. They are loaded only with your consent. Details in our <link>Privacy Policy</link>.",
     "accept": "Accept",
     "decline": "Decline"
+  },
+  "Legal": {
+    "privacyDescription": "What personal data the FlyGuru eFoil school collects, why, where it is stored and how to get a copy or have it deleted.",
+    "termsDescription": "Participant requirements, contraindications, rules on the water, risks, prepayment and cancellation at the FlyGuru eFoil school."
   }
 }

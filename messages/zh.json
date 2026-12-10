@@ -989,5 +989,9 @@
     "text": "我们使用 Google Analytics cookie 分析网站访问情况。仅在您同意后才会加载。详情请参阅<link>隐私政策</link>。",
     "accept": "接受",
     "decline": "拒绝"
+  },
+  "Legal": {
+    "privacyDescription": "FlyGuru 电动水翼学校收集哪些个人数据、用途、存储位置，以及如何获取副本或要求删除。",
+    "termsDescription": "FlyGuru 电动水翼学校的参与要求、禁忌、水上规则、风险、预付款与取消规定。"
   }
 }

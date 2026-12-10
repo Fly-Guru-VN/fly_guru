@@ -989,5 +989,9 @@
     "text": "당사는 웹사이트 방문 분석을 위해 Google Analytics 쿠키를 사용합니다. 쿠키는 귀하의 동의가 있는 경우에만 로드됩니다. 자세한 내용은 <link>개인정보 처리방침</link>을 참조하세요.",
     "accept": "수락",
     "decline": "거부"
+  },
+  "Legal": {
+    "privacyDescription": "FlyGuru eFoil 스쿨이 수집하는 개인정보의 항목, 목적, 보관 장소, 열람 및 삭제 요청 방법을 안내합니다.",
+    "termsDescription": "FlyGuru eFoil 스쿨의 참가 조건, 금기 사항, 수상 규칙, 위험, 선결제 및 취소 규정을 안내합니다."
   }
 }
