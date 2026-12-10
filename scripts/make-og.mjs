@@ -39,7 +39,7 @@ const WIDTH = 1200;
 const HEIGHT = 630;
 
 const LOCALES = ["ru", "en", "vi", "zh", "ko", "de", "es"];
-const PLACE = "Maryna Beach Club";
+const PLACE = "Marina Beach Club";
 
 // Разделы сайта. slug — папка в public/og и ключ в Nav (подпись раздела);
 // у главной slug нет. title(m) — заголовок первого экрана страницы.
