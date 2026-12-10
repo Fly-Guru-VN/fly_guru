@@ -212,12 +212,13 @@ export async function resetStaffPasswordAction(
 }
 
 // История, из-за которой строку сотрудника удалять нельзя. 21.08.2026 удаление
-// строки в users каскадом снесло смены и отметки выплат (shifts,
-// salary_payouts, sick_leaves, agents стоят on delete cascade), а у занятий
-// пропал бы инструктор. Поэтому полностью удаляем только того, у кого нет
-// ничего: завели по ошибке. Остальных увольняют датой.
-// Связи без on delete (expenses.created_by, subscription_extensions.sold_by)
-// сами не дадут удалить строку, это вторая страховка.
+// строки в users каскадом снесло смены и отметки выплат, а у занятий пропал бы
+// инструктор. Поэтому полностью удаляем только того, у кого нет ничего: завели
+// по ошибке. Остальных увольняют датой.
+// Вторая страховка в базе: с 0074 shifts, salary_payouts, sick_leaves и agents
+// ссылаются на users через on delete restrict, как и связи без on delete
+// (expenses.created_by, subscription_extensions.sold_by): строку с такой
+// историей база удалить не даст.
 const HISTORY: { table: string; column: string; label: string }[] = [
   { table: "sessions", column: "instructor_id", label: "занятия" },
   { table: "shifts", column: "instructor_id", label: "смены" },
