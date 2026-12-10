@@ -6,6 +6,7 @@ import { useRouter } from "@/i18n/navigation";
 import { trackEvent } from "@/lib/analytics";
 import { forgetRefCode, getAttributionForBooking } from "@/lib/attribution";
 import { isValidPhone } from "@/lib/phone";
+import { SITE_BOOKING_SLOTS } from "@/lib/bookingWindow";
 import { type ServiceCategory } from "@/content/services";
 import { refDiscountFor, refDiscountRowKey, useRefOffer } from "./useRefOffer";
 import { ServicePicker } from "./ServicePicker";
@@ -38,11 +39,15 @@ interface BookingFormProps {
 }
 
 // Каналы связи: по какому мессенджеру гостю удобнее, чтобы админ не гадал.
-const MESSENGERS = ["WhatsApp", "Telegram", "Zalo"] as const;
+// Порядок по частоте: чаще всего гости пишут в WhatsApp и Zalo.
+const MESSENGERS = ["WhatsApp", "Zalo", "Telegram"] as const;
+type Messenger = (typeof MESSENGERS)[number];
+
 
 // Общие классы полей ввода — чтобы все поля выглядели одинаково и в стиле сайта.
 const inputClass =
-  "w-full rounded-xl border border-line bg-surface px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
+  "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
+const labelClass = "mb-1 block text-sm font-medium";
 
 type Status = "idle" | "submitting" | "error" | "badPhone";
 
@@ -72,6 +77,11 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
   const router = useRouter();
   const [status, setStatus] = useState<Status>("idle");
   const [phone, setPhone] = useState("");
+  const [messenger, setMessenger] = useState<Messenger>(MESSENGERS[0]);
+  // Время брони: "" = без брони, гость приходит в порядке очереди.
+  const [time, setTime] = useState("");
+  const [showComment, setShowComment] = useState(false);
+  const [showCert, setShowCert] = useState(false);
 
   // По чьей ссылке пришёл гость: от тарифа агента зависит размер скидки на
   // карточках услуг, ссылка члена клуба даёт −1 млн на абонемент новому гостю.
@@ -176,6 +186,7 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
       // читать его надо там же, где им управляют.
       serviceId,
       preferredDate: String(data.get("preferredDate") ?? ""),
+      preferredTime: time,
       comment: String(data.get("comment") ?? ""),
       // Номер шлём как есть, даже непроверенный: последнее слово всё равно за
       // сервером — он гасит сертификат и сам ставит его услугу.
@@ -235,7 +246,7 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-3">
       {/* Поле-ловушка (honeypot). Живой человек его не видит (скрыто стилями),
           а бот часто заполняет все поля. Если сюда что-то попало — сервер
           отбросит заявку как спам. aria-hidden + tabIndex убирают его от
@@ -247,112 +258,83 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
         </label>
       </div>
 
-      <div>
-        <label htmlFor="clientName" className="mb-1 block text-sm font-medium">
-          {t("name")} <span className="text-red-600">*</span>
-        </label>
-        <input id="clientName" name="clientName" type="text" required className={inputClass} />
-      </div>
+      {/* Имя и телефон без подписей над полями: подпись живёт внутри поля
+          (placeholder) и в aria-label. Это два очевидных поля, а каждая
+          строка подписи стоила места, из-за которого форма не влезала
+          в экран телефона. */}
+      <input
+        id="clientName"
+        name="clientName"
+        type="text"
+        required
+        autoComplete="name"
+        placeholder={t("namePlaceholder")}
+        aria-label={t("name")}
+        className={inputClass}
+      />
 
       {/* Телефон и ник — раздельно. Раньше это было одно поле «телефон ИЛИ
           ник», и заявки приходили без номера: позвонить было некому, а понять
           это удавалось только вручную. */}
       <div>
-        <label htmlFor="contact" className="mb-1 block text-sm font-medium">
-          {t("phone")} <span className="text-red-600">*</span>
-        </label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            id="contact"
-            name="contact"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            required
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder={t("phonePlaceholder")}
-            aria-invalid={phoneBad || undefined}
-            className={`${inputClass} sm:flex-1`}
-          />
-          <select name="messenger" defaultValue={MESSENGERS[0]} className={`${inputClass} sm:w-40`}>
-            {MESSENGERS.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </div>
+        <input
+          id="contact"
+          name="contact"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          required
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder={t("phonePlaceholder")}
+          aria-label={t("phone")}
+          aria-invalid={phoneBad || undefined}
+          className={inputClass}
+        />
         {phoneBad && <p className="mt-1 text-sm text-red-600">{t("phoneError")}</p>}
       </div>
 
-      <div>
-        <label htmlFor="telegram" className="mb-1 block text-sm font-medium">
-          {t("telegram")}
-        </label>
-        <input
-          id="telegram"
-          name="telegram"
-          type="text"
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder="@username"
-          className={inputClass}
-        />
-        {/* Одной строкой даже на узком телефоне — отсюда короткий текст и
-            whitespace-nowrap с чуть меньшим кеглем (пачка №5, п.2). */}
-        <p className="mt-1 whitespace-nowrap text-xs text-muted sm:text-sm">
-          {t("telegramHint")}
-        </p>
-      </div>
-
-      {/* Сертификат. Стоит ПЕРЕД услугой: введённый номер её и задаёт, и
-          показывать после этого список выбора незачем. */}
-      <div>
-        <label htmlFor="certificateCode" className="mb-1 block text-sm font-medium">
-          {t("certificate")}{" "}
-          <span className="font-normal text-muted">{t("certificateOptional")}</span>
-        </label>
-        <div className="flex gap-2">
-          <input
-            id="certificateCode"
-            type="text"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="FG-7K3M-92QD"
-            value={certCode}
-            onChange={(e) => {
-              setCertCode(e.target.value);
-              if (cert.kind !== "idle") setCert({ kind: "idle" });
-            }}
-            onBlur={checkCertificate}
-            aria-invalid={cert.kind === "bad" || undefined}
-            className={`${inputClass} min-w-0 flex-1 uppercase`}
-          />
-          {cert.kind === "ok" && (
-            <button
-              type="button"
-              onClick={dropCertificate}
-              className="shrink-0 rounded-xl border border-line px-4 text-sm font-semibold text-muted transition-colors hover:border-primary"
+      {/* Где гостю удобнее связаться: кнопки вместо выпадающего списка, выбор
+          виден сразу. Ник в Telegram нужен только тем, кто выбрал Telegram
+          (по номеру человека там найти можно не всегда), поэтому поле
+          появляется лишь тогда и не занимает место у остальных. */}
+      <fieldset>
+        <legend className={labelClass}>{t("messenger")}</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {MESSENGERS.map((m) => (
+            <label
+              key={m}
+              className={`cursor-pointer rounded-xl border px-2 py-2 text-center text-sm font-semibold transition-colors ${
+                messenger === m
+                  ? "border-primary bg-primary/10 text-primary-strong"
+                  : "border-line bg-surface text-muted hover:border-primary/50"
+              }`}
             >
-              {t("certificateRemove")}
-            </button>
-          )}
+              <input
+                type="radio"
+                name="messenger"
+                value={m}
+                checked={messenger === m}
+                onChange={() => setMessenger(m)}
+                className="sr-only"
+              />
+              {m}
+            </label>
+          ))}
         </div>
-        {cert.kind === "checking" && (
-          <p className="mt-1 flex items-center gap-2 text-sm text-muted">
-            <Spinner className="h-4 w-4" />
-            {t("certificateChecking")}
-          </p>
+        {messenger === "Telegram" && (
+          <input
+            id="telegram"
+            name="telegram"
+            type="text"
+            autoCapitalize="off"
+            autoCorrect="off"
+            placeholder={t("telegramPlaceholder")}
+            aria-label={t("telegram")}
+            className={`${inputClass} mt-2`}
+          />
         )}
-        {cert.kind === "bad" && <p className="mt-1 text-sm text-red-600">{cert.message}</p>}
-        {cert.kind === "idle" && (
-          <p className="mt-1 text-xs text-muted sm:text-sm">
-            {t("certificateHint")}
-          </p>
-        )}
-      </div>
+      </fieldset>
 
       {/* Услуга — свёрнутым списком. Все услуги разом занимали пол-формы, и
           на телефоне до даты и комментария приходилось долго крутить.
@@ -377,6 +359,7 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
           onChange={setServiceId}
           discountFor={(s) => refDiscountFor(s.code, s.price ?? null, refOffer)}
           discountRowKey={refDiscountRowKey(refOffer)}
+          compact
         />
         {refOffer && (
           // Честная оговорка: скидка только для ПЕРВОЙ покупки. Гость, который
@@ -389,32 +372,144 @@ export function BookingForm({ services, defaultServiceId, refCode, onSuccess }: 
       </div>
       )}
 
-      <div>
-        <label htmlFor="preferredDate" className="mb-1 block text-sm font-medium">
-          {t("date")}
-        </label>
-        {/* min-w-0 + appearance-none: нативный date-инпут на iOS/Android имеет
-            собственную минимальную ширину и вылезал за края модалки на телефоне
-            (пачка №5, п.1). Теперь он ужимается в строку, как остальные поля. */}
-        <input
-          id="preferredDate"
-          name="preferredDate"
-          type="date"
-          className={`${inputClass} min-w-0 appearance-none`}
-        />
+      {/* Дата и время в одну строку. Время необязательное: по умолчанию
+          гость приходит в порядке очереди, а конкретное время закрепляется
+          только предоплатой (решение начальника 10.12.2026). */}
+      <div className="grid grid-cols-2 gap-2">
+        <div className="min-w-0">
+          <label htmlFor="preferredDate" className={labelClass}>
+            {t("date")}
+          </label>
+          {/* min-w-0 + appearance-none: нативный date-инпут на iOS/Android имеет
+              собственную минимальную ширину и вылезал за края модалки на телефоне
+              (пачка №5, п.1). Теперь он ужимается в строку, как остальные поля. */}
+          <input
+            id="preferredDate"
+            name="preferredDate"
+            type="date"
+            required={time !== ""}
+            className={`${inputClass} min-w-0 appearance-none`}
+          />
+        </div>
+        <div className="min-w-0">
+          <label htmlFor="preferredTime" className={labelClass}>
+            {t("time")}
+          </label>
+          <select
+            id="preferredTime"
+            name="preferredTime"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className={`${inputClass} min-w-0`}
+          >
+            <option value="">{t("timeAny")}</option>
+            {SITE_BOOKING_SLOTS.map((slot) => (
+              <option key={slot} value={slot}>
+                {slot}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      <div>
-        <label htmlFor="comment" className="mb-1 block text-sm font-medium">
-          {t("comment")}
-        </label>
-        <textarea id="comment" name="comment" rows={3} className={inputClass} />
-      </div>
+      {/* Бронь на время = предоплата. Плашка появляется только после выбора
+          времени: показывать её всем подряд значит пугать тех, кто просто
+          придёт в порядке очереди. «Почему?» раскрывается нажатием, а не
+          наведением: на телефоне наведения нет. */}
+      {time !== "" && (
+        <div className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5 text-sm">
+          <p>
+            {t.rich("prepayNote", {
+              time,
+              b: (chunks) => <strong className="font-semibold">{chunks}</strong>,
+            })}
+          </p>
+          <details className="mt-1">
+            <summary className="cursor-pointer font-semibold text-accent-strong">
+              {t("prepayWhy")}
+            </summary>
+            <p className="mt-1 text-muted">{t("prepayWhyText")}</p>
+            <p className="mt-1 text-muted">{t("prepayRefund")}</p>
+          </details>
+        </div>
+      )}
+
+      {/* Сертификат и комментарий спрятаны под ссылки: сертификат есть у
+          единиц, а комментарий раньше в основном нужен был, чтобы написать
+          время, — для него теперь своё поле. Так форма влезает в экран
+          телефона. Сертификат стоит перед отправкой, но услугу он всё равно
+          подставляет сам. */}
+      {(!showCert || !showComment) && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-primary">
+          {!showComment && (
+            <button type="button" onClick={() => setShowComment(true)} className="hover:text-primary-strong">
+              + {t("commentAdd")}
+            </button>
+          )}
+          {!showCert && (
+            <button type="button" onClick={() => setShowCert(true)} className="hover:text-primary-strong">
+              + {t("certificateAdd")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {showComment && (
+        <div>
+          <label htmlFor="comment" className={labelClass}>
+            {t("comment")}
+          </label>
+          <textarea id="comment" name="comment" rows={2} autoFocus className={inputClass} />
+        </div>
+      )}
+
+      {showCert && (
+        <div>
+          <label htmlFor="certificateCode" className={labelClass}>
+            {t("certificate")}
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="certificateCode"
+              type="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus={cert.kind === "idle"}
+              placeholder="FG-7K3M-92QD"
+              value={certCode}
+              onChange={(e) => {
+                setCertCode(e.target.value);
+                if (cert.kind !== "idle") setCert({ kind: "idle" });
+              }}
+              onBlur={checkCertificate}
+              aria-invalid={cert.kind === "bad" || undefined}
+              className={`${inputClass} min-w-0 flex-1 uppercase`}
+            />
+            {cert.kind === "ok" && (
+              <button
+                type="button"
+                onClick={dropCertificate}
+                className="shrink-0 rounded-xl border border-line px-4 text-sm font-semibold text-muted transition-colors hover:border-primary"
+              >
+                {t("certificateRemove")}
+              </button>
+            )}
+          </div>
+          {cert.kind === "checking" && (
+            <p className="mt-1 flex items-center gap-2 text-sm text-muted">
+              <Spinner className="h-4 w-4" />
+              {t("certificateChecking")}
+            </p>
+          )}
+          {cert.kind === "bad" && <p className="mt-1 text-sm text-red-600">{cert.message}</p>}
+        </div>
+      )}
 
       <button
         type="submit"
         disabled={status === "submitting"}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-7 py-4 text-base font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-60 sm:w-auto"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-7 py-3.5 text-base font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-60 sm:w-auto"
       >
         {status === "submitting" && <Spinner className="h-4 w-4" />}
         {status === "submitting" ? t("submitting") : t("submit")}

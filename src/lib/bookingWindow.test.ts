@@ -113,3 +113,16 @@ test("без разобранного времени за два часа не �
   assert.equal(isSoonReminderDue("2026-09-10", "созвонимся", start - 3600_000), false);
   assert.equal(isSoonReminderDue(null, "09:00", start - 3600_000), false);
 });
+
+test("слоты брони на сайте: 9:00-17:00 шагом 30 минут", async () => {
+  const { SITE_BOOKING_SLOTS, isSiteBookingSlot } = await import("@/lib/bookingWindow");
+  assert.equal(SITE_BOOKING_SLOTS.length, 17);
+  assert.equal(SITE_BOOKING_SLOTS[0], "09:00");
+  assert.equal(SITE_BOOKING_SLOTS[1], "09:30");
+  assert.equal(SITE_BOOKING_SLOTS[16], "17:00");
+  assert.equal(isSiteBookingSlot("14:30"), true);
+  assert.equal(isSiteBookingSlot("17:30"), false);
+  assert.equal(isSiteBookingSlot("8:30"), false);
+  assert.equal(isSiteBookingSlot("14:30; drop"), false);
+  assert.equal(isSiteBookingSlot(null), false);
+});

@@ -58,8 +58,8 @@ export function BookingModal({
         onClick={(e) => e.stopPropagation()}
         className="animate-sheet-up sm:animate-pop-in relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-surface shadow-xl sm:max-h-[88dvh] sm:rounded-3xl"
       >
-        <div className="flex items-center justify-between gap-3 px-6 pb-2 pt-6 sm:px-8 sm:pt-8">
-          <h2 className="text-2xl font-bold">{t("title")}</h2>
+        <div className="flex items-center justify-between gap-3 px-6 pb-1 pt-5 sm:px-8 sm:pt-8">
+          <h2 className="text-xl font-bold sm:text-2xl">{t("title")}</h2>
           <button
             type="button"
             onClick={onClose}

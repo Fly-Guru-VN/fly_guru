@@ -179,3 +179,22 @@ test("заявка Фукуока не уходит в группу инстру
   assert.equal((await captureTelegram(env, alert("instagram"))).length, 1);
   assert.equal((await captureTelegram(env, alert(null))).length, 1);
 });
+
+test("время брони из формы помечено как ждущее предоплату", async () => {
+  const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_CHAT_ID: "111" };
+  const [withTime] = await captureTelegram(env, () =>
+    sendBookingNotification({
+      serviceName: null,
+      clientName: "Гость",
+      contact: "0900000000",
+      preferredDate: "2026-12-12",
+      preferredTime: "14:30",
+    }),
+  );
+  assert.match(withTime, /Время: 14:30 \(бронь, ждёт предоплату\)/);
+
+  const [noTime] = await captureTelegram(env, () =>
+    sendBookingNotification({ serviceName: null, clientName: "Гость", contact: "0900000000" }),
+  );
+  assert.doesNotMatch(noTime, /Время:/);
+});

@@ -66,6 +66,9 @@ interface BookingNotification {
   contact: string; // телефон/мессенджер как ввёл гость
   messenger?: string | null; // WhatsApp/Telegram/Zalo
   preferredDate?: string | null;
+  // Время, которое гость выбрал в форме сайта (10.12.2026): бронь на него
+  // действует только после предоплаты, об этом и пишем админу.
+  preferredTime?: string | null;
   // Готовая строка «кто привёл» (см. lib/refOwner). Сырой код не шлём: он
   // ничего не говорит тому, кто читает заявку в чате (пачка №5, п.5).
   refLine?: string | null;
@@ -96,6 +99,7 @@ export async function sendBookingNotification(
     : b.contact;
   lines.push(`📞 Контакт: ${contactLine}`);
   if (b.preferredDate) lines.push(`📅 Дата: ${b.preferredDate}`);
+  if (b.preferredTime) lines.push(`🕐 Время: ${b.preferredTime} (бронь, ждёт предоплату)`);
   if (b.comment) lines.push(`💬 Комментарий: ${b.comment}`);
   if (b.refLine) lines.push(`🎟️ ${b.refLine}`);
   if (b.src) lines.push(`🧭 Источник: ${b.src}`);

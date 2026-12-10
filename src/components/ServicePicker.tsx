@@ -50,6 +50,7 @@ export function ServicePicker({
   onChange,
   discountFor,
   discountRowKey = "agentDiscountRow",
+  compact = false,
 }: {
   services: ServiceOption[];
   value: string;
@@ -58,6 +59,10 @@ export function ServicePicker({
   discountFor?: (service: ServiceOption) => number;
   /** Подпись под услугой со скидкой: по ссылке агента или друга. */
   discountRowKey?: "agentDiscountRow" | "friendDiscountRow";
+  /** Форма записи на сайте: строка ниже, подпись «Услуга» только для
+   *  скринридеров — свёрнутая строка с названием и ценой понятна и без неё,
+   *  а форма должна влезать в экран телефона. */
+  compact?: boolean;
 }) {
   const t = useTranslations("Booking");
   // Названия групп («Обучение», «Аренда», …) берём из переводов, а не из
@@ -108,8 +113,12 @@ export function ServicePicker({
   };
 
   return (
-    <fieldset ref={rootRef}>
-      <legend className="mb-1 block text-sm font-medium">{t("service")}</legend>
+    // min-w-0: у fieldset по умолчанию минимальная ширина по содержимому, и
+    // длинное название услуги распирало форму за край экрана телефона.
+    <fieldset ref={rootRef} className="min-w-0">
+      <legend className={compact ? "sr-only" : "mb-1 block text-sm font-medium"}>
+        {t("service")}
+      </legend>
 
       {/* Свёрнутая строка. Это кнопка, а не поле: она только открывает список,
           а выбор хранят radio внутри. */}
@@ -120,7 +129,9 @@ export function ServicePicker({
         aria-controls={panelId}
         className={`${
           open ? "border-primary ring-2 ring-primary/20" : "border-line"
-        } flex w-full items-center gap-2 rounded-xl border bg-surface px-4 py-3 text-left transition-colors`}
+        } flex w-full items-center gap-2 rounded-xl border bg-surface text-left transition-colors ${
+          compact ? "px-3.5 py-2.5" : "px-4 py-3"
+        }`}
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base">

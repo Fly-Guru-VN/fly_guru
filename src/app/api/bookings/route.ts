@@ -14,6 +14,7 @@ interface BookingPayload {
   messenger?: string; // WhatsApp / Telegram / Zalo
   serviceId?: string; // uuid услуги из таблицы services
   preferredDate?: string; // желаемая дата 'YYYY-MM-DD'
+  preferredTime?: string; // время брони 'HH:MM' или пусто = без брони
   comment?: string;
   certificateCode?: string; // номер подарочного сертификата (0059), необязателен
   locale?: string; // язык сайта, на котором гость заполнял форму (0060)
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
     messenger: body.messenger ?? null,
     serviceId: body.serviceId ?? null,
     preferredDate: body.preferredDate ?? null,
+    preferredTime: body.preferredTime ?? null,
     comment: body.comment ?? null,
     // Это текст, который ввёл сам гость: его можно вернуть тому же клиенту в
     // Mini App. Служебные комментарии агента этот флаг не получают.

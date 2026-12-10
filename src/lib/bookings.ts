@@ -4,6 +4,7 @@ import { isValidPhone, normalizeTelegram, phoneDigits } from "@/lib/phone";
 import { resolveRefOwners, refOwnerLabel, type RefOwner } from "@/lib/refOwner";
 import { firstBasicTrainingByPhone } from "@/lib/agentReward";
 import { sendBookingNotification } from "@/lib/telegram";
+import { isSiteBookingSlot } from "@/lib/bookingWindow";
 import { formatCertificateCode, normalizeCertificateCode } from "@/lib/certificateCode";
 import {
   linkCertificateBooking,
@@ -31,6 +32,9 @@ export interface NewBooking {
   messenger?: string | null; // WhatsApp / Telegram / Zalo
   serviceId?: string | null;
   preferredDate?: string | null; // 'YYYY-MM-DD'
+  // Время брони, которое гость выбрал в форме сайта ('HH:MM', 10.12.2026).
+  // Закрепляется только предоплатой, поэтому в заметке и в чате помечено.
+  preferredTime?: string | null;
   comment?: string | null;
   // Явно публичная версия комментария. Кабинет агента передаёт только
   // comment (служебный контекст), форма самого гостя — оба поля.
@@ -122,6 +126,10 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
   const preferredDateRaw = trimField(input.preferredDate, 10);
   const preferredDate =
     preferredDateRaw && isRealDay(preferredDateRaw) ? preferredDateRaw : null;
+  // Время без даты не имеет смысла (форма это и не пускает), а чужие значения
+  // мимо списка слотов отбрасываем.
+  const preferredTime =
+    preferredDate && isSiteBookingSlot(input.preferredTime) ? input.preferredTime : null;
   const refCode = trimField(input.refCode, 32);
   const src = trimField(input.src, 64);
   // В базу пускаем только наш код языка (0060). Всё остальное — NULL: «язык
@@ -133,6 +141,9 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
   // хранится отдельно и после этого не смешивается со служебным текстом.
   const noteParts: string[] = [];
   if (messenger) noteParts.push(`Связь: ${messenger}`);
+  // Время ложится в общее поле «время» заявки (его видно в ленте CRM), а здесь
+  // пометка, что его выбрал гость и оно ещё не закреплено предоплатой.
+  if (preferredTime) noteParts.push(`Время ${preferredTime} выбрал гость, бронь после предоплаты`);
   if (comment) noteParts.push(`Клиент: ${comment}`);
 
   const supabase = createAdminClient();
@@ -183,6 +194,7 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
       telegram_username: normalizeTelegram(input.telegram ?? undefined),
       service_id: bookedServiceId,
       preferred_date: preferredDate,
+      scheduled_time: preferredTime,
       ref_code: storedRefCode,
       src,
       utm: input.utm ?? {},
@@ -239,6 +251,7 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
     contact,
     messenger,
     preferredDate,
+    preferredTime,
     refLine,
     src,
     // Про сертификат в чате говорим отдельной строкой: админ должен увидеть

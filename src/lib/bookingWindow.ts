@@ -124,3 +124,17 @@ export function isSoonReminderDue(
   if (start === null) return false;
   return start > nowMs && start - nowMs <= REMINDER_LEAD_MIN * 60 * 1000;
 }
+
+// Время брони в форме записи на сайте (решение начальника 10.12.2026): с 9:00
+// до 17:00 шагом 30 минут. Школа работает до 18:00, но последнее занятие
+// начинается не позже 17:00. Список один на форму и сервер: сервер принимает
+// только эти значения, чтобы в заявку не попал мусор из подделанного запроса.
+export const SITE_BOOKING_SLOTS: readonly string[] = Array.from({ length: 17 }, (_, i) => {
+  const minutes = 9 * 60 + i * 30;
+  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+  return `${hh}:${minutes % 60 === 0 ? "00" : "30"}`;
+});
+
+export function isSiteBookingSlot(value: unknown): value is string {
+  return typeof value === "string" && SITE_BOOKING_SLOTS.includes(value);
+}
