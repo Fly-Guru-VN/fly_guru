@@ -190,6 +190,35 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
         assert.equal((await db.query("select count(*) from sessions where subscription_id=$1", [id])).rows[0].count, "0");
       } finally { await db.query("drop trigger test_reject_status on subscriptions; drop function test_reject_status()"); }
     });
+
+    await t.test("0074: строку сотрудника с историей база удалить не даёт", async () => {
+      const cascade = await db.query(`select conrelid::regclass::text as tbl from pg_constraint
+        where contype = 'f' and confrelid = 'public.users'::regclass and confdeltype = 'c'`);
+      assert.deepEqual(cascade.rows, [], "ни одна ссылка на users не должна быть on delete cascade");
+
+      const history = {
+        "смена": "insert into shifts(instructor_id,date) values($1,current_date)",
+        "выплата": `insert into salary_payouts(instructor_id,period_from,period_to,amount,paid_on)
+          values($1,current_date-7,current_date-1,1,current_date)`,
+        "больничный": "insert into sick_leaves(user_id,starts_on) values($1,current_date)",
+        "агентская карточка": "insert into agents(user_id,ref_code) values($1,'T0074')",
+      };
+      await db.query("begin");
+      try {
+        for (const [what, sql] of Object.entries(history)) {
+          const id = randomUUID();
+          await db.query("insert into users(id,role,name) values($1,'instructor','0074')", [id]);
+          await db.query(sql, [id]);
+          await db.query("savepoint s");
+          await assert.rejects(db.query("delete from users where id=$1", [id]),
+            (error) => error.code === "23503", `${what}: удаление должно упасть с 23503`);
+          await db.query("rollback to savepoint s");
+        }
+        const clean = randomUUID();
+        await db.query("insert into users(id,role,name) values($1,'instructor','0074')", [clean]);
+        assert.equal((await db.query("delete from users where id=$1", [clean])).rowCount, 1);
+      } finally { await db.query("rollback"); }
+    });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
     if (started) await pg.stop();
