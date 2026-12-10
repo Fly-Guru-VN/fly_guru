@@ -24,7 +24,10 @@
     "tagline": "芽庄电动水翼板学校。第一节课就能飞在水面上。",
     "sections": "栏目",
     "contacts": "联系方式",
-    "rights": "© {year} FlyGuru. 保留所有权利。"
+    "rights": "© {year} FlyGuru. 保留所有权利。",
+    "privacy": "隐私政策",
+    "terms": "骑行规则",
+    "cookieSettings": "Cookie 设置"
   },
   "ServiceCategories": {
     "training": "教学",
@@ -980,5 +983,11 @@
     "ctaBook": "立即预约",
     "ctaTraining": "了解课程",
     "ogTitle": "电动水翼板文章与资讯"
+  },
+  "Cookies": {
+    "title": "Cookie",
+    "text": "我们使用 Google Analytics cookie 分析网站访问情况。仅在您同意后才会加载。详情请参阅<link>隐私政策</link>。",
+    "accept": "接受",
+    "decline": "拒绝"
   }
 }

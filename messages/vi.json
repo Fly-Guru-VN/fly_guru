@@ -24,7 +24,10 @@
     "tagline": "Trường dạy eFoil tại Nha Trang. Bay trên mặt nước ngay từ buổi học đầu tiên.",
     "sections": "Các mục",
     "contacts": "Liên hệ",
-    "rights": "© {year} FlyGuru. Bảo lưu mọi quyền."
+    "rights": "© {year} FlyGuru. Bảo lưu mọi quyền.",
+    "privacy": "Chính sách bảo mật",
+    "terms": "Quy định trượt",
+    "cookieSettings": "Cài đặt cookie"
   },
   "ServiceCategories": {
     "training": "Học lái",
@@ -980,5 +983,11 @@
     "ctaBook": "Đặt lịch",
     "ctaTraining": "Về khóa học",
     "ogTitle": "Bài viết và tin tức về eFoil"
+  },
+  "Cookies": {
+    "title": "Cookie",
+    "text": "Chúng tôi sử dụng cookie của Google Analytics để phân tích lượt truy cập trang web. Cookie chỉ được tải khi có sự đồng ý của bạn. Chi tiết trong <link>Chính sách bảo mật</link>.",
+    "accept": "Chấp nhận",
+    "decline": "Từ chối"
   }
 }

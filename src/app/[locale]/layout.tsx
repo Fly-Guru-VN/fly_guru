@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
-import Script from "next/script";
 import { Manrope } from "next/font/google";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
@@ -15,6 +14,8 @@ import { SwipeNav } from "@/components/SwipeNav";
 import { Attribution } from "@/components/Attribution";
 import { BookingProvider } from "@/components/BookingProvider";
 import { HideInMiniApp } from "@/components/HideInMiniApp";
+import { CookieBanner } from "@/components/CookieBanner";
+import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { getActiveServices } from "@/lib/services";
 import { SITE_URL } from "@/lib/site";
 import { ogMeta } from "@/lib/og";
@@ -26,11 +27,11 @@ const font = Manrope({
   variable: "--font-app",
 });
 
-// Счётчик Google Analytics 4 (аккаунт flyguru.pro). ID публичный по своей
-// природе — он и так виден в исходнике страницы, поэтому держим его здесь, а не
-// в env: одно место, ничего не забудешь прописать на Vercel.
-const GA_ID = "G-QXK4DXPN3X";
-
+// Google Analytics 4 (компонент GoogleAnalytics) грузится только после
+// «Принять» в баннере cookie и только на публичных страницах (п. 9.2
+// Политики, решение David 10.12.2026). Здесь решаем одно: можно ли ему
+// вообще работать в этой сборке.
+//
 // Тег ставим только на бою. На localhost NODE_ENV === "development", и без этой
 // проверки каждая наша отладка попадала бы в отчёты как визит клиента.
 // Preview-деплои Vercel отсекаем отдельно: если системная переменная не
@@ -133,31 +134,17 @@ export default async function LocaleLayout({
                 рисуется поверх всего и сама же добавляет подвалу нижнее поле
                 под свою высоту (в кабинетах её нет — там панель своя). */}
             <MobileTabBar />
+            {/* Уведомление о cookie: над нижней панелью, в кабинетах и Mini
+                App его нет. Внутри провайдера переводов: тексты на 7 языках. */}
+            <CookieBanner />
+            {/* GA4: только с согласия на cookie, см. GoogleAnalytics. */}
+            <GoogleAnalytics enabled={GA_ENABLED} />
           </BookingProvider>
         </NextIntlClientProvider>
         {/* Счётчик посещений Vercel: считает визиты и просмотры страниц БЕЗ
             cookie и без личных данных, поэтому баннер согласия не нужен.
             Данные — во вкладке Analytics проекта на Vercel. */}
         <Analytics />
-        {/* Тег Google по инструкции GA4: сначала загрузчик gtag.js, следом
-            инициализация. strategy="afterInteractive" — Next сам вставит их в
-            страницу после гидрации, чтобы счётчик не задерживал первый экран.
-            Переходы между страницами GA4 считает сам (в Enhanced measurement
-            включён пункт про историю браузера), отдельного кода не нужно. */}
-        {GA_ENABLED ? (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`}
-              strategy="afterInteractive"
-            />
-            <Script id="ga4" strategy="afterInteractive">
-              {`window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', '${GA_ID}');`}
-            </Script>
-          </>
-        ) : null}
       </body>
     </html>
   );

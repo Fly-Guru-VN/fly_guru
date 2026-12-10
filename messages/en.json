@@ -24,7 +24,10 @@
     "tagline": "An eFoil school in Nha Trang. Flying above the water from your very first lesson.",
     "sections": "Sections",
     "contacts": "Contacts",
-    "rights": "© {year} FlyGuru. All rights reserved."
+    "rights": "© {year} FlyGuru. All rights reserved.",
+    "privacy": "Privacy Policy",
+    "terms": "Riding Rules",
+    "cookieSettings": "Cookie settings"
   },
   "ServiceCategories": {
     "training": "Training",
@@ -980,5 +983,11 @@
     "ctaBook": "Book now",
     "ctaTraining": "About lessons",
     "ogTitle": "eFoil articles and news"
+  },
+  "Cookies": {
+    "title": "Cookies",
+    "text": "We use Google Analytics cookies to analyse website traffic. They are loaded only with your consent. Details in our <link>Privacy Policy</link>.",
+    "accept": "Accept",
+    "decline": "Decline"
   }
 }

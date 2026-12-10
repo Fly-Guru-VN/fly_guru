@@ -6,6 +6,7 @@ import { IconPhone, IconChat, IconPin } from "./icons";
 import { TrackedLink } from "./TrackedLink";
 import { contacts, socials } from "@/content/contacts";
 import { AppIcon } from "./AppIcon";
+import { CookieSettingsLink } from "./CookieSettingsLink";
 
 // Футер: навигация + контакты/соцсети/мессенджеры.
 // Данные — из src/content/contacts.ts.
@@ -132,7 +133,24 @@ export function SiteFooter() {
         </div>
       </div>
 
-      <div className="border-t border-line py-5 text-center text-xs text-muted">
+      {/* Документы и выбор cookie: внизу каждой страницы сайта, как обещает
+          Политика (п. 9.2 и раздел 14). */}
+      <div className="border-t border-line px-4 py-5 text-center text-xs text-muted">
+        <ul className="mb-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+          <li>
+            <Link href="/privacy" className="hover:text-ink">
+              {t("privacy")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/terms" className="hover:text-ink">
+              {t("terms")}
+            </Link>
+          </li>
+          <li>
+            <CookieSettingsLink className="hover:text-ink">{t("cookieSettings")}</CookieSettingsLink>
+          </li>
+        </ul>
         {t("rights", { year: String(new Date().getFullYear()) })}
       </div>
     </footer>

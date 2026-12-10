@@ -24,7 +24,10 @@
     "tagline": "나트랑의 전동 서핑보드(eFoil) 스쿨. 첫 수업부터 물 위를 날아오릅니다.",
     "sections": "메뉴",
     "contacts": "연락처",
-    "rights": "© {year} FlyGuru. All rights reserved."
+    "rights": "© {year} FlyGuru. All rights reserved.",
+    "privacy": "개인정보 처리방침",
+    "terms": "탑승 규칙",
+    "cookieSettings": "쿠키 설정"
   },
   "ServiceCategories": {
     "training": "강습",
@@ -980,5 +983,11 @@
     "ctaBook": "예약하기",
     "ctaTraining": "강습 안내",
     "ogTitle": "eFoil 아티클과 소식"
+  },
+  "Cookies": {
+    "title": "쿠키",
+    "text": "당사는 웹사이트 방문 분석을 위해 Google Analytics 쿠키를 사용합니다. 쿠키는 귀하의 동의가 있는 경우에만 로드됩니다. 자세한 내용은 <link>개인정보 처리방침</link>을 참조하세요.",
+    "accept": "수락",
+    "decline": "거부"
   }
 }

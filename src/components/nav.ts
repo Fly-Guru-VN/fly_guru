@@ -64,3 +64,13 @@ export function isMiniAppPath(pathname: string): boolean {
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
 }
+
+// Публичная страница сайта, а не кабинет, Mini App или экран входа. Там и
+// только там показываем баннер cookie и включаем Google Analytics (решение
+// David 10.12.2026): визиты сотрудников портили бы статистику, а клиенту в
+// Mini App счётчик не нужен.
+export function isPublicSitePath(pathname: string): boolean {
+  return !NO_TAB_BAR_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+}
