@@ -47,7 +47,8 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
       create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
       grant usage on schema auth to anon, authenticated, service_role;
       create schema storage;
-      create table storage.buckets (id text primary key, name text, public boolean);
+      create table storage.buckets (id text primary key, name text, public boolean,
+        file_size_limit bigint, allowed_mime_types text[]);
       create publication supabase_realtime;
     `);
     const migrationsDir = new URL("../supabase/migrations/", import.meta.url);
@@ -58,7 +59,8 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
     await db.query(`grant usage on schema public to anon, authenticated, service_role;
       grant all on all tables in schema public to anon, authenticated, service_role;
       grant all on all sequences in schema public to anon, authenticated, service_role;`);
-    assert.equal((await db.query("select count(*) from services")).rows[0].count, "13");
+    // Прайс из seed: 13 услуг на 0057, затем 0063 (bonus-minutes) и 0065 (excursion-kid).
+    assert.equal((await db.query("select count(*) from services")).rows[0].count, "15");
 
     const users = {};
     for (const role of ["admin", "dev", "instructor", "mechanic", "smm", "member"]) {
