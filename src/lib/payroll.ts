@@ -112,7 +112,7 @@ export interface DueDetail {
 // должна прямо сейчас». Остаток считается только по второй паре.
 export interface DueRow {
   key: string;
-  /** null — справочная строка: доля Дэвида, её школа никому не выдаёт. */
+  /** null — строка без получателя в форме выплат. */
   payee: { kind: PayeeKind; id: string } | null;
   kind: DueKind;
   name: string;

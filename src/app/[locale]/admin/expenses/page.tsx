@@ -147,8 +147,8 @@ export default async function AdminExpensesPage({
             />
           )}
           <Row
-            label="Дэвид + СММ"
-            hint={`2% с оборота без комиссий агентов · по ${vnd(fin.crmEach)} каждому`}
+            label="СММ"
+            hint="1% с оборота без комиссий агентов"
             value={vnd(fin.crmCut)}
           />
         </div>

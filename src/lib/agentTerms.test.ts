@@ -106,7 +106,7 @@ test("все три доли считаются с чека за вычетом 
   assert.equal(base, 1_700_000);
   assert.equal(base * MARINA_RATE, 595_000);
   assert.equal(base * SESSION_RATE, 255_000);
-  assert.equal(base * CRM_RATE, 34_000);
+  assert.equal(base * CRM_RATE, 17_000);
 });
 
 test("занятие без агента считается со всего чека", () => {

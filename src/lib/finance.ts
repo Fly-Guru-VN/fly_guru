@@ -130,13 +130,16 @@ interface SessionWorkRow {
 }
 
 export const MARINA_RATE = 0.35; // Marina Beach — с выручки за вычетом агентов
-export const CRM_RATE = 0.02; // Дэвид + СММщик — с сессий + абонементов (пополам)
-export const CRM_PARTNERS = ["Дэвид", "СММ"] as const; // делят CRM_RATE поровну
+// Доля за CRM: 1% СММщику с сессий + абонементов. До 12.12.2026 ставка была 2%
+// пополам с разработчиком; его ЗП и 1% убраны (решение David), поэтому старые
+// месяцы на «Сводке» и в «Расходах» тоже показывают только долю СММ.
+export const CRM_RATE = 0.01;
+export const CRM_PARTNERS = ["СММ"] as const; // делят CRM_RATE поровну
 
 export interface CrmPayout {
   revenue: number; // база: сессии (минус комиссии агентов) + абонементы (минус вычет агента)
-  total: number; // 2% с неё — общая сумма на двоих
-  each: number; // доля одного (по 1%)
+  total: number; // CRM_RATE с неё — общая сумма
+  each: number; // доля одного получателя
   partners: readonly string[];
 }
 
@@ -155,7 +158,7 @@ export async function getCrmPayout(
       toDay: range.toDay,
       by: "money",
     }),
-    // Абонементы вместе с продлениями (0062): 2% берутся и с них.
+    // Абонементы вместе с продлениями (0062): процент берётся и с них.
     loadPaidSubscriptionMoney<SubsMoneyRow>(supabase, SUBS_MONEY_COLUMNS, range),
   ]);
 
@@ -232,8 +235,8 @@ export interface Finance {
   instructorPaidOut: number; // из этой ЗП уже отдано на руки
   owedInstructors: number; // начислено − выдано, но не меньше нуля
   agentCommissions: number; // комиссии агентов: занятия периода + абонементы, оплаченные в нём
-  crmCut: number; // 2% с percentBase
-  crmEach: number; // доля одного (Дэвид / СММ) — половина crmCut
+  crmCut: number; // CRM_RATE с percentBase
+  crmEach: number; // доля одного получателя (сейчас он один, СММ)
 }
 
 // Сколько денег физически выдали за период. Выплаты штату и агентам лежат в
@@ -440,7 +443,7 @@ export async function getFinance(
   const instructorPay =
     instructorSessionPay + instructorShiftPay + instructorSubsPay + instructorTourPay;
   const crmCut = percentBase * CRM_RATE;
-  const crmEach = crmCut / 2;
+  const crmEach = crmCut / CRM_PARTNERS.length;
 
   const manualExpenses = (expensesRes.data ?? []).map((e) => ({
     id: e.id as string,
