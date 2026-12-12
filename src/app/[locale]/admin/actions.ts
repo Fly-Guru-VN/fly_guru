@@ -1163,7 +1163,7 @@ export async function adminSellSubscriptionAction(
     ? deal.price
     : (customPrice ?? (friendFirstBuy ? friendSubscriptionPrice(basePrice) : basePrice));
 
-  // Минуты живут 3 месяца С ДАТЫ ПРОДАЖИ (в т.ч. прошлой). paid_at — только
+  // Минуты живут 6 месяцев С ДАТЫ ПРОДАЖИ (в т.ч. прошлой). paid_at — только
   // при полученной оплате: от месяца оплаты зависят выручка и комиссия.
   const paid = formData.get("paid") === "on";
   // Дата оплаты может отличаться от даты продажи: купили в конце июля, деньги

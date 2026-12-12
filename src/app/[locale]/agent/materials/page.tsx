@@ -5,6 +5,7 @@ import { getAgentProfile } from "@/lib/agentCabinet";
 import { getActiveServices } from "@/lib/services";
 import { agentDiscountFor } from "@/lib/agentTerms";
 import { SITE_URL } from "@/lib/site";
+import { SUBSCRIPTION_MONTHS } from "@/lib/dates";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PageNote } from "@/components/cabinet/PageNote";
 import { CopyLink } from "../../admin/CopyLink";
@@ -78,7 +79,7 @@ export default async function AgentMaterialsPage() {
         : `Парное (вдвоём): ${vnd(duoPrice)}.`),
     subPrice !== null &&
       subDiscount > 0 &&
-      `Абонемент 300 минут на 3 месяца: ${vnd(subPrice)}, по моей ссылке ${vnd(subPrice - subDiscount)}.`,
+      `Абонемент 300 минут на ${SUBSCRIPTION_MONTHS} месяцев: ${vnd(subPrice)}, по моей ссылке ${vnd(subPrice - subDiscount)}.`,
     "Снаряжение включено: электрофойл, жилет, шлем, рация.",
     `Записаться: ${link}`,
   ]

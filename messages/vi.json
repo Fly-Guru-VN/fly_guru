@@ -682,7 +682,7 @@
       },
       "minutesLife": {
         "q": "Số phút có hạn dùng bao lâu?",
-        "a": "3 tháng kể từ ngày mua. Phút được trừ theo thực tế bạn lái: mỗi ngày 15 phút hay cả tiếng vào cuối tuần đều được."
+        "a": "6 tháng kể từ ngày mua. Phút được trừ theo thực tế bạn lái: mỗi ngày 15 phút hay cả tiếng vào cuối tuần đều được."
       },
       "worth": {
         "q": "Gói phút rẻ hơn thuê lẻ bao nhiêu?",
@@ -715,7 +715,7 @@
     "heroFacts": {
       "minutes": "{minutes} phút",
       "cheaper": "mỗi phút rẻ hơn {percent}%",
-      "life": "phút dùng trong 3 tháng"
+      "life": "phút dùng trong 6 tháng"
     },
     "marquee": {
       "subscription": "Gói {minutes} phút",
@@ -737,7 +737,7 @@
       "firstLesson": "Gói đầu tiên của khách chưa học đã bao gồm buổi học cùng huấn luyện viên",
       "tours": "Sau khi học — mở quyền tham gia tour và safari"
     },
-    "cardMinutes": "Số phút có giá trị 3 tháng",
+    "cardMinutes": "Số phút có giá trị 6 tháng",
     "cardAnytime": "Lái lúc nào tiện, không theo lịch cố định",
     "cardMembership": "Gói đầu tiên mở tư cách thành viên câu lạc bộ",
     "cardNote": "Gửi yêu cầu — chúng tôi sẽ nhắn cho bạn qua messenger và kể hết mọi thứ.",
@@ -805,7 +805,7 @@
     "notes": {
       "tours": "Tour và safari cần huấn luyện viên duyệt: bạn phải cảm nhận ván thật vững.",
       "subscription": "Gói phút có lợi hơn thuê lẻ.",
-      "minutes": "Phút trong gói có giá trị 3 tháng và được trừ theo thực tế bạn lái.",
+      "minutes": "Phút trong gói có giá trị 6 tháng và được trừ theo thực tế bạn lái.",
       "firstLesson": "Gói đầu tiên đã bao gồm buổi học cùng huấn luyện viên."
     },
     "moreTraining": "Tìm hiểu về buổi học",

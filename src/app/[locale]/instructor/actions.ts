@@ -799,7 +799,7 @@ export async function sellSubscriptionAction(
   const finalPrice = agent
     ? deal.price
     : (price ?? (friendFirstBuy ? friendSubscriptionPrice(basePrice) : basePrice));
-  // Минуты живут 3 месяца с продажи. paid_at пишем только при полученной
+  // Минуты живут 6 месяцев с продажи (SUBSCRIPTION_MONTHS). paid_at пишем только при полученной
   // оплате — от него зависит комиссия инструктора (см. 0002).
   //
   // Тоже service_role (0030). Политика subscriptions_insert_instructor
@@ -830,7 +830,7 @@ export async function sellSubscriptionAction(
     sold_by: user.id,
     price: finalPrice,
     sold_at: soldAt,
-    // Минуты живут 3 месяца ОТ ДАТЫ ПРОДАЖИ — в том числе вчерашней.
+    // Минуты живут 6 месяцев ОТ ДАТЫ ПРОДАЖИ — в том числе вчерашней.
     expires_at: subscriptionExpiry(new Date(soldAt)).toISOString(),
     // Инструктор отмечает оплату, только когда деньги принял сам, — значит
     // платили в день продажи. Отдельного поля «дата оплаты» ему не даём: оно

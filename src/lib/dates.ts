@@ -157,10 +157,14 @@ export function vnRangeLabel(fromDay: string, lastDay: string): string {
   return `${left} — ${fmt(lastDay, { day: "numeric", month: "long", year: "numeric" })}`;
 }
 
-// Дата продажи + 3 месяца — срок жизни минут абонемента (архитектура, раздел 2).
+// Срок жизни минут абонемента с даты продажи (архитектура, раздел 2).
+// 6 месяцев с 12.12.2026 (было 3; старые абонементы пересчитала миграция 0076).
+// Платное продление живёт отдельно: EXTENSION_MONTHS в lib/subscriptionExtensions.
+export const SUBSCRIPTION_MONTHS = 6;
+
 export function subscriptionExpiry(from: Date = new Date()): Date {
   const d = new Date(from);
-  d.setUTCMonth(d.getUTCMonth() + 3);
+  d.setUTCMonth(d.getUTCMonth() + SUBSCRIPTION_MONTHS);
   return d;
 }
 

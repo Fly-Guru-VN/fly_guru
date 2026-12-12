@@ -682,7 +682,7 @@
       },
       "minutesLife": {
         "q": "Wie lange sind die Minuten gültig?",
-        "a": "3 Monate ab Kauf. Abgezogen wird nach tatsächlicher Fahrzeit: 15 Minuten täglich oder ganze Stunden am Wochenende — ganz wie Sie möchten."
+        "a": "6 Monate ab Kauf. Abgezogen wird nach tatsächlicher Fahrzeit: 15 Minuten täglich oder ganze Stunden am Wochenende — ganz wie Sie möchten."
       },
       "worth": {
         "q": "Wie viel günstiger ist das Paket gegenüber einzelnen Fahrten?",
@@ -715,7 +715,7 @@
     "heroFacts": {
       "minutes": "{minutes} Minuten",
       "cheaper": "Minute {percent} % günstiger",
-      "life": "Minuten 3 Monate gültig"
+      "life": "Minuten 6 Monate gültig"
     },
     "marquee": {
       "subscription": "Paket über {minutes} Minuten",
@@ -737,7 +737,7 @@
       "firstLesson": "Das erste Paket eines ungeübten Gastes enthält eine Stunde mit Trainer",
       "tours": "Nach der Stunde — Zugang zu Touren und Safaris"
     },
-    "cardMinutes": "Die Minuten sind 3 Monate gültig",
+    "cardMinutes": "Die Minuten sind 6 Monate gültig",
     "cardAnytime": "Fahren, wann es Ihnen passt, ohne festen Zeitplan",
     "cardMembership": "Das erste Paket eröffnet die Clubmitgliedschaft",
     "cardNote": "Schicken Sie eine Anfrage — wir melden uns per Messenger und erklären Ihnen alles.",
@@ -805,7 +805,7 @@
     "notes": {
       "tours": "Tour und Safari nur mit Freigabe des Trainers: Sie müssen das Board sicher beherrschen.",
       "subscription": "Ein Paket lohnt sich mehr als einzelne Fahrten.",
-      "minutes": "Die Minuten aus dem Paket sind 3 Monate gültig und werden nach tatsächlicher Fahrzeit abgezogen.",
+      "minutes": "Die Minuten aus dem Paket sind 6 Monate gültig und werden nach tatsächlicher Fahrzeit abgezogen.",
       "firstLesson": "Das erste Paket enthält eine Stunde mit Trainer."
     },
     "moreTraining": "Mehr über die Kurse",

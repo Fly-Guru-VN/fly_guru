@@ -682,7 +682,7 @@
       },
       "minutesLife": {
         "q": "How long do the minutes last?",
-        "a": "3 months from the date of purchase. They are spent as you ride: 15 minutes a day, or hour-long sessions at the weekend — up to you."
+        "a": "6 months from the date of purchase. They are spent as you ride: 15 minutes a day, or hour-long sessions at the weekend — up to you."
       },
       "worth": {
         "q": "How much cheaper is a package than paying per ride?",
@@ -715,7 +715,7 @@
     "heroFacts": {
       "minutes": "{minutes} minutes",
       "cheaper": "{percent}% cheaper per minute",
-      "life": "minutes last 3 months"
+      "life": "minutes last 6 months"
     },
     "marquee": {
       "subscription": "{minutes}-minute package",
@@ -737,7 +737,7 @@
       "firstLesson": "The first package of an untrained guest includes a lesson with an instructor",
       "tours": "After the lesson — access to excursions and safaris"
     },
-    "cardMinutes": "Minutes are valid for 3 months",
+    "cardMinutes": "Minutes are valid for 6 months",
     "cardAnytime": "Ride whenever it suits you, no fixed schedule",
     "cardMembership": "Your first package opens club membership",
     "cardNote": "Send a request — we will get in touch on a messenger and tell you everything.",
@@ -805,7 +805,7 @@
     "notes": {
       "tours": "Excursions and safaris need instructor approval: you have to be comfortable on the board.",
       "subscription": "A package works out cheaper than single rental.",
-      "minutes": "Package minutes are valid for 3 months and are deducted as you ride.",
+      "minutes": "Package minutes are valid for 6 months and are deducted as you ride.",
       "firstLesson": "The first package includes a lesson with an instructor."
     },
     "moreTraining": "More about the training",

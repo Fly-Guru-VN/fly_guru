@@ -682,7 +682,7 @@
       },
       "minutesLife": {
         "q": "¿Cuánto duran los minutos?",
-        "a": "3 meses desde la compra. Se descuentan según vueles: 15 minutos al día o sesiones de una hora los fines de semana, como prefieras."
+        "a": "6 meses desde la compra. Se descuentan según vueles: 15 minutos al día o sesiones de una hora los fines de semana, como prefieras."
       },
       "worth": {
         "q": "¿Cuánto sale más barato el bono que el alquiler suelto?",
@@ -715,7 +715,7 @@
     "heroFacts": {
       "minutes": "{minutes} minutos",
       "cheaper": "el minuto, un {percent}% más barato",
-      "life": "los minutos duran 3 meses"
+      "life": "los minutos duran 6 meses"
     },
     "marquee": {
       "subscription": "Bono de {minutes} minutos",
@@ -737,7 +737,7 @@
       "firstLesson": "El primer bono de quien no ha volado nunca incluye una clase con instructor",
       "tours": "Después de la clase, acceso a excursiones y safaris"
     },
-    "cardMinutes": "Los minutos valen 3 meses",
+    "cardMinutes": "Los minutos valen 6 meses",
     "cardAnytime": "Vuelas cuando te viene bien, sin horarios fijos",
     "cardMembership": "El primer bono abre la membresía del club",
     "cardNote": "Déjanos tu solicitud y te escribimos por mensajería para contártelo todo.",
@@ -805,7 +805,7 @@
     "notes": {
       "tours": "Las excursiones y los safaris requieren aprobación del instructor: tienes que sentir bien la tabla.",
       "subscription": "El bono sale más a cuenta que el alquiler suelto.",
-      "minutes": "Los minutos del bono valen 3 meses y se descuentan según vuelas.",
+      "minutes": "Los minutos del bono valen 6 meses y se descuentan según vuelas.",
       "firstLesson": "El primer bono incluye una clase con instructor."
     },
     "moreTraining": "Más sobre las clases",
