@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { agentSubscriptionNote } from "@/lib/agentReward";
 import { SUBSCRIPTION_PRICE } from "@/lib/subscriptionPrice";
 import { loadAllClients } from "@/lib/clients";
-import { momentDay, vnToday } from "@/lib/dates";
+import { momentDay, SUBSCRIPTION_MONTHS, vnToday } from "@/lib/dates";
+import { restoreDateBounds } from "@/lib/subscriptionRestore";
 import { vnd } from "@/lib/stats";
 import {
   cancelSubscriptionAction,
@@ -23,6 +24,7 @@ import { getActiveAppUser, isAdminLike } from "@/lib/auth";
 import {
   EditPriceForm,
   ExtendSubscriptionForm,
+  RestoreSubscriptionForm,
   SellSubscriptionForm,
   WriteOffMinutesForm,
   type SubscriptionPrefill,
@@ -59,13 +61,15 @@ interface SubRow {
 // Продления (0062) лежат в той же истории: срок двигается, минут не меняет.
 interface HistoryItem {
   at: string;
-  kind: "use" | "adjust" | "extend";
+  kind: "use" | "adjust" | "extend" | "term";
   /** Изменение остатка: минус — минуты ушли (прокат или ручной минус), плюс — вернули. У продления 0. */
   minutes: number;
   who: string;
   comment?: string | null;
   /** Сколько заплатили за продление. */
   price?: number;
+  /** Изменение срока без оплаты (0076): пересчёт под 6 месяцев или ручное восстановление. */
+  term?: { kind: "policy_6m" | "restore"; expiresAfter: string };
 }
 
 const inputClass =
@@ -360,9 +364,24 @@ function SubscriptionCard({
               действующий — сгоревший, откатанный и отменённый продлить нельзя
               (решение от 22.09.2026). Колонку не прячем, а объясняем, почему
               кнопки нет: пустое место читалось бы как «продление сломалось». */}
+          {/* Истёкший админ может восстановить вручную, с датой и причиной
+              (0076, решение от 12.12.2026). СММщику и полю вместо формы —
+              прежнее объяснение, почему продлить нельзя. */}
           {!cancelled && (
-            <Panel title="Продлить срок">
-              {!expired && s.status === "active" ? (
+            <Panel title={expired && viewerIsBoss ? "Восстановить срок" : "Продлить срок"}>
+              {expired && viewerIsBoss ? (
+                <>
+                  <p className="text-xs text-muted">
+                    Абонемент истёк. Восстановить можно с новой датой окончания и
+                    причиной, это попадёт в историю.
+                  </p>
+                  <RestoreSubscriptionForm
+                    subscriptionId={s.id}
+                    bounds={restoreDateBounds(today)}
+                    left={left}
+                  />
+                </>
+              ) : !expired && s.status === "active" ? (
                 <>
                   <p className="text-xs text-muted">
                     Клиент доплачивает {vnd(EXTENSION_PRICE)} — срок +{EXTENSION_MONTHS}{" "}
@@ -398,7 +417,11 @@ function SubscriptionCard({
                   const label =
                     h.kind === "use"
                       ? "прокат"
-                      : h.kind === "extend"
+                      : h.kind === "term"
+                        ? h.term?.kind === "restore"
+                          ? "восстановлен"
+                          : `срок ${SUBSCRIPTION_MONTHS} месяцев вместо 3`
+                        : h.kind === "extend"
                         ? "продление"
                         : bonus
                           ? "бонус за продление"
@@ -424,10 +447,14 @@ function SubscriptionCard({
                       </span>
                       <span
                         className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${
-                          h.kind === "extend" || h.minutes > 0 ? "text-primary" : "text-red-600"
+                          h.kind === "extend" || h.kind === "term" || h.minutes > 0
+                            ? "text-primary"
+                            : "text-red-600"
                         }`}
                       >
-                        {h.kind === "extend"
+                        {h.kind === "term" && h.term
+                          ? `до ${momentDay(h.term.expiresAfter)}`
+                          : h.kind === "extend"
                           ? `+${EXTENSION_MONTHS} мес`
                           : `${h.minutes > 0 ? "+" : "−"}${Math.abs(h.minutes)} мин`}
                       </span>
@@ -668,6 +695,28 @@ export async function SubscriptionsScreen({
       minutes: 0,
       who: (r.seller as unknown as { name: string } | null)?.name ?? "—",
       price: Number(r.price ?? 0),
+    });
+  }
+  // Журнал срока (0076) — отдельным мягким запросом: до наката миграции
+  // таблицы нет, и её ошибка не должна ронять список абонементов.
+  const termRes = ids.length
+    ? await supabase
+        .from("subscription_term_changes")
+        .select("subscription_id, kind, expires_after, reason, created_at, actor:users!actor_id(name)")
+        .in("subscription_id", ids)
+    : { data: [], error: null };
+  for (const r of termRes.error ? [] : (termRes.data ?? [])) {
+    const kind = r.kind === "restore" ? "restore" : "policy_6m";
+    push(r.subscription_id as string, {
+      at: r.created_at as string,
+      kind: "term",
+      minutes: 0,
+      who:
+        (r.actor as unknown as { name: string } | null)?.name ??
+        (kind === "policy_6m" ? "система" : "?"),
+      // Причину пересчёта и так говорит подпись; показываем только ручную.
+      comment: kind === "restore" ? ((r.reason as string | null) ?? null) : null,
+      term: { kind, expiresAfter: r.expires_after as string },
     });
   }
   for (const items of historyBySub.values()) {

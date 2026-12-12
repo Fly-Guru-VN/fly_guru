@@ -22,6 +22,7 @@ import { subscriptionExpiry, vnIsoAt, vnShiftDays, vnToday } from "@/lib/dates";
 import { minutesLeft } from "@/lib/subscriptions";
 import { writeOffSubscription } from "@/lib/subscriptionWriteOff";
 import { extendSubscription } from "@/lib/subscriptionExtensions";
+import { parseRestoreInput, restoreSubscription } from "@/lib/subscriptionRestore";
 import { ensureMembership } from "@/lib/memberships";
 import { parseRiders, writeOffNote } from "@/lib/riders";
 import { sendInstructorsBookingAlert } from "@/lib/telegram";
@@ -1410,6 +1411,40 @@ export async function extendSubscriptionAction(
   const result = await extendSubscription(createAdminClient(), {
     subscriptionId: subId,
     paymentMethodId,
+    actorId: user.id,
+  });
+  if (result.error !== null) return { error: result.error };
+
+  revalidatePath("/", "layout");
+  officeRedirect(user, "/subscriptions");
+}
+
+// Ручное восстановление истёкшего абонемента (0076, решение David 12.12.2026):
+// осознанное исключение из «истёкший не воскрешаем». Только админ (admin/dev):
+// у СММщика экран абонементов общий, поэтому проверка здесь, а не кнопкой.
+// Дату и причину разбирает lib/subscriptionRestore, статус по остатку минут,
+// блокировку строки и запись в журнал делает restore_subscription.
+export async function restoreSubscriptionAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireAdmin();
+
+  const subId = String(formData.get("subscriptionId") ?? "");
+  if (!subId) return { error: "Абонемент не найден." };
+  const input = parseRestoreInput(
+    {
+      day: String(formData.get("expiresDay") ?? ""),
+      reason: String(formData.get("reason") ?? ""),
+    },
+    vnToday(),
+  );
+  if (input.error !== null) return { error: input.error };
+
+  const result = await restoreSubscription(createAdminClient(), {
+    subscriptionId: subId,
+    expiresAt: input.expiresAt,
+    reason: input.reason,
     actorId: user.id,
   });
   if (result.error !== null) return { error: result.error };

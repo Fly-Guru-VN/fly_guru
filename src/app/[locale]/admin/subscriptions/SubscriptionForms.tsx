@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import {
   adminSellSubscriptionAction,
   extendSubscriptionAction,
+  restoreSubscriptionAction,
   updateSubscriptionPriceAction,
   writeOffMinutesAction,
 } from "../actions";
@@ -12,6 +13,7 @@ import {
   EXTENSION_MONTHS,
   EXTENSION_PRICE,
 } from "@/lib/subscriptionExtensions";
+import { RESTORE_REASON_MAX } from "@/lib/subscriptionRestore";
 import { PaymentMethodField } from "@/components/cabinet/PaymentMethodField";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { Spinner } from "@/components/Spinner";
@@ -464,6 +466,77 @@ export function ExtendSubscriptionForm({
         {pending && <Spinner />}
         {pending ? "Продлеваем…" : `Продлить за ${price} ₫`}
       </button>
+    </form>
+  );
+}
+
+// Ручное восстановление истёкшего абонемента (0076): только админ. Дата по
+// умолчанию — сегодня + 1 месяц по Нячангу, не раньше завтра; причина
+// обязательна и уходит в журнал вместе с тем, кто восстановил.
+export function RestoreSubscriptionForm({
+  subscriptionId,
+  bounds,
+  left,
+}: {
+  subscriptionId: string;
+  bounds: { min: string; max: string; byDefault: string };
+  /** Остаток минут: от него зависит, каким станет абонемент. */
+  left: number;
+}) {
+  const [state, formAction, pending] = useActionState(restoreSubscriptionAction, {
+    error: null,
+  });
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(e) => {
+        const day = new FormData(e.currentTarget).get("expiresDay");
+        const shown = typeof day === "string" ? day.split("-").reverse().join(".") : "";
+        if (!confirm(`Восстановить абонемент до ${shown}? Действие попадёт в журнал с вашим именем и причиной.`)) {
+          e.preventDefault();
+        }
+      }}
+      className="mt-3 space-y-2"
+    >
+      <input type="hidden" name="subscriptionId" value={subscriptionId} />
+      <label className="block min-w-0 text-xs text-muted sm:max-w-xs">
+        Действует до *
+        <input
+          type="date"
+          name="expiresDay"
+          required
+          min={bounds.min}
+          max={bounds.max}
+          defaultValue={bounds.byDefault}
+          className={`mt-1 ${NATIVE_PICKER} ${inputClass}`}
+        />
+      </label>
+      <label className="block min-w-0 text-xs text-muted">
+        Причина *
+        <textarea
+          name="reason"
+          required
+          rows={2}
+          maxLength={RESTORE_REASON_MAX}
+          placeholder="Например: клиент редко бывает в Нячанге"
+          className={`mt-1 ${inputClass}`}
+        />
+      </label>
+      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      <button
+        type="submit"
+        disabled={pending}
+        className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+      >
+        {pending && <Spinner />}
+        {pending ? "Восстанавливаем…" : "Восстановить"}
+      </button>
+      <p className="text-xs text-muted">
+        {left > 0
+          ? `Станет действующим, остаток ${left} мин.`
+          : "Минут не осталось: восстановится как «минуты кончились»."}
+      </p>
     </form>
   );
 }
