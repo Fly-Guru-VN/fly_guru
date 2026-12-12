@@ -235,6 +235,104 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
         await db.query("rollback to savepoint s");
       } finally { await db.query("rollback"); }
     });
+
+    await t.test("0076: пересчёт под 6 месяцев, повторный прогон и ручное восстановление", async () => {
+      const file = await readFile(new URL("../supabase/migrations/0076_subscription_six_months.sql", import.meta.url), "utf8");
+      const client = randomUUID();
+      await db.query("insert into clients(id,name,source) values($1,'0076','offline')", [client]);
+      const pm = (await db.query("insert into payment_methods(name) values('0076') returning id")).rows[0].id;
+      // sold/exp — смещения от now() в SQL-интервалах.
+      async function sub(status, sold, exp, minutes = 60, used = 0) {
+        const id = randomUUID();
+        await db.query(`insert into subscriptions(id,client_id,total_minutes,status,sold_at,expires_at)
+          values($1,$2,$3,$4,now() + $5::interval, now() + $6::interval)`, [id, client, minutes, status, sold, exp]);
+        if (used) await db.query(`insert into sessions(client_id,subscription_id,minutes_used,amount,date)
+          values($1,$2,$3,0,current_date)`, [client, id, used]);
+        return id;
+      }
+      const state = async (id) => (await db.query(
+        "select status::text, expires_at from subscriptions where id=$1", [id])).rows[0];
+      const subs = {
+        active: await sub("active", "-1 month", "2 months"),
+        usedUp: await sub("used_up", "-2 months", "1 month", 60, 60),
+        extended: await sub("active", "-4 months", "2 months"),
+        burnedLeft: await sub("expired", "-4 months", "-1 month", 100, 40),
+        burnedEmpty: await sub("expired", "-4 months", "-1 month", 60, 60),
+        tooOld: await sub("expired", "-8 months", "-5 months"),
+        cancelled: await sub("cancelled", "-4 months", "-1 month"),
+        newRule: await sub("active", "0 days", "6 months"),
+      };
+      // Платное продление: срок в базе = продажа + 3 + 3 месяца.
+      await db.query(`insert into subscription_extensions(subscription_id,price,payment_method_id,sold_by,expires_before,expires_after)
+        values($1,1000000,$2,$3,now(),now())`, [subs.extended, pm, users.admin]);
+      const before = {};
+      for (const [k, id] of Object.entries(subs)) before[k] = await state(id);
+
+      await db.query(file);
+      const plus3 = async (id) => (await db.query(
+        "select $1::timestamptz + interval '3 months' as t", [before[Object.keys(subs).find((k) => subs[k] === id)].expires_at])).rows[0].t;
+      for (const [k, status] of [["active", "active"], ["usedUp", "used_up"], ["extended", "active"],
+        ["burnedLeft", "active"], ["burnedEmpty", "used_up"]]) {
+        const now = await state(subs[k]);
+        assert.equal(now.status, status, `${k}: статус`);
+        assert.equal(now.expires_at.getTime(), (await plus3(subs[k])).getTime(), `${k}: +3 месяца`);
+        const log = await db.query("select status_before::text, actor_id from subscription_term_changes where subscription_id=$1 and kind='policy_6m'", [subs[k]]);
+        assert.equal(log.rowCount, 1, `${k}: одна запись журнала`);
+        assert.equal(log.rows[0].status_before, before[k].status);
+        assert.equal(log.rows[0].actor_id, null);
+      }
+      for (const k of ["tooOld", "cancelled", "newRule"]) {
+        assert.deepEqual(await state(subs[k]), before[k], `${k}: не тронут`);
+        assert.equal((await db.query("select count(*) from subscription_term_changes where subscription_id=$1", [subs[k]])).rows[0].count, "0");
+      }
+
+      // Повторный прогон файла ничего не меняет.
+      const snapshot = {};
+      for (const [k, id] of Object.entries(subs)) snapshot[k] = await state(id);
+      const logCount = (await db.query("select count(*) from subscription_term_changes")).rows[0].count;
+      await db.query(file);
+      for (const [k, id] of Object.entries(subs)) assert.deepEqual(await state(id), snapshot[k], `${k}: второй прогон`);
+      assert.equal((await db.query("select count(*) from subscription_term_changes")).rows[0].count, logCount);
+
+      // Ручное восстановление: только admin/dev, через service_role, с причиной.
+      const restoreSql = "select restore_subscription($1, $2::timestamptz, $3, $4) as status";
+      const inDays = async (n) => (await db.query(
+        "select ((timezone('Asia/Ho_Chi_Minh', now())::date + $1::int)::text || 'T23:59:59+07:00')::timestamptz as t", [n])).rows[0].t;
+      const month = await inDays(30);
+      await assert.rejects(asRole("authenticated", users.admin, restoreSql, [subs.tooOld, month, "x", users.admin]), /permission denied/);
+      for (const role of ["instructor", "smm", "mechanic"]) {
+        await assert.rejects(asRole("service_role", null, restoreSql, [subs.tooOld, month, "x", users[role]]), /только админ/);
+      }
+      await assert.rejects(db.query(restoreSql, [subs.tooOld, month, "   ", users.admin]), /причину/);
+      await assert.rejects(db.query(restoreSql, [subs.tooOld, await inDays(0), "x", users.admin]), /не раньше завтра/);
+      await assert.rejects(db.query(restoreSql, [subs.tooOld, await inDays(400), "x", users.admin]), /не позже/);
+      await assert.rejects(db.query(restoreSql, [subs.cancelled, month, "x", users.admin]), /Отменённый/);
+      await assert.rejects(db.query(restoreSql, [subs.active, month, "x", users.admin]), /ещё действует/);
+      assert.deepEqual(await state(subs.tooOld), before.tooOld, "отказы ничего не меняют");
+
+      const restored = await asRole("service_role", null, restoreSql, [subs.tooOld, month, "  пилот  ", users.dev]);
+      assert.equal(restored.rows[0].status, "active");
+      assert.equal((await state(subs.tooOld)).expires_at.getTime(), month.getTime());
+      const log = (await db.query(`select kind, status_before::text, status_after::text, expires_before, reason, actor_id
+        from subscription_term_changes where subscription_id=$1`, [subs.tooOld])).rows;
+      assert.equal(log.length, 1);
+      assert.equal(log[0].kind, "restore");
+      assert.equal(log[0].status_before, "expired");
+      assert.equal(log[0].status_after, "active");
+      assert.equal(log[0].expires_before.getTime(), before.tooOld.expires_at.getTime());
+      assert.equal(log[0].reason, "пилот");
+      assert.equal(log[0].actor_id, users.dev);
+      // Истёкший без минут восстанавливается как used_up.
+      const empty = await sub("expired", "-8 months", "-5 months", 60, 60);
+      assert.equal((await db.query(restoreSql, [empty, month, "x", users.admin])).rows[0].status, "used_up");
+
+      // Журнал читают роли, которые видят абонементы; писать напрямую нельзя.
+      assert.ok((await asRole("authenticated", users.instructor, "select * from subscription_term_changes")).rowCount > 0);
+      assert.equal((await asRole("authenticated", users.mechanic, "select * from subscription_term_changes")).rowCount, 0);
+      await assert.rejects(asRole("authenticated", users.admin,
+        `insert into subscription_term_changes(subscription_id,kind,status_before,status_after,expires_after,reason,actor_id)
+         values($1,'restore','expired','active',now(),'x',$2)`, [subs.tooOld, users.admin]), /row-level security/);
+    });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
     if (started) await pg.stop();
