@@ -5,7 +5,7 @@ import {
   LOCALE_NAMES_RU,
 } from "@/i18n/locales";
 import { SITE_URL } from "@/lib/site";
-import { isPhuQuocSrc } from "@/lib/channels";
+import type { SchoolLocation } from "@/lib/locations";
 
 // Уведомление о новой заявке в Telegram.
 //
@@ -43,19 +43,48 @@ const CAPTION_LIMIT = 1024;
 // отмены и запросы из магазина получает и СММщик (Никита) — тем же ботом, что
 // и David, каждый у себя в личке. Пробелы вокруг запятых не мешают.
 // Чтобы бот смог написать человеку, тот должен один раз нажать /start у бота.
-function staffChatIds(): string[] {
-  return (process.env.TELEGRAM_CHAT_ID ?? "")
+function chatList(envName: string): string[] {
+  return (process.env[envName] ?? "")
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
 }
 
-// Отправить одно и то же во все рабочие чаты. true — дошло хотя бы в один:
-// для запроса из магазина этого достаточно, кто-то из людей его увидел.
+function staffChatIds(): string[] {
+  return chatList("TELEGRAM_CHAT_ID");
+}
+
+// Вторая точка (квест crm-two-locations, этап 4). Всё про Фукуок уходит в
+// общий рабочий чат, как раньше, со строкой «📍 Точка: Фукуок», и вдобавок в
+// чат Фукуока TELEGRAM_PHUQUOC_CHAT_ID, когда его подключат (решение David
+// 14.12.2026: «в оба»). Не подключён — ничего не теряется, общий чат есть.
+function staffChatsFor(location: SchoolLocation): string[] {
+  const chats = staffChatIds();
+  if (location === "phuquoc") chats.push(...chatList("TELEGRAM_PHUQUOC_CHAT_ID"));
+  return [...new Set(chats)];
+}
+
+// Группа инструкторов точки. Нячанг: TELEGRAM_INSTRUCTORS_CHAT_ID, как было.
+// Фукуок: своя группа; пока её нет, записи Фукуока инструкторам не шлём, в
+// нячангскую группу они не попадают (решение David от 08.12.2026).
+function instructorsChatFor(location: SchoolLocation): string | null {
+  const name =
+    location === "phuquoc"
+      ? "TELEGRAM_PHUQUOC_INSTRUCTORS_CHAT_ID"
+      : "TELEGRAM_INSTRUCTORS_CHAT_ID";
+  return process.env[name]?.trim() || null;
+}
+
+// Отправить одно и то же во все рабочие чаты точки. true — дошло хотя бы в
+// один: для запроса из магазина этого достаточно, кто-то из людей его увидел.
 // Сбой в одном чате не мешает остальным (sendTelegram сам пишет его в лог).
-async function sendToStaffChats(text: string, photo?: string): Promise<boolean> {
+async function sendToStaffChats(
+  text: string,
+  photo?: string,
+  location: SchoolLocation = "nhatrang",
+): Promise<boolean> {
   const results = await Promise.all(
-    staffChatIds().map((chatId) => sendTelegram(chatId, text, photo)),
+    staffChatsFor(location).map((chatId) => sendTelegram(chatId, text, photo)),
   );
   return results.some(Boolean);
 }
@@ -75,6 +104,7 @@ interface BookingNotification {
   src?: string | null; // источник (instagram, qr…)
   comment?: string | null;
   locale?: string | null; // язык сайта, на котором гость записался (0060)
+  location: SchoolLocation; // точка заявки (0077): кому слать и чем пометить
 }
 
 export async function sendBookingNotification(
@@ -83,15 +113,15 @@ export async function sendBookingNotification(
   const token = process.env.TELEGRAM_BOT_TOKEN;
 
   // Не настроено — тихо выходим. Это нормальный режим до подключения бота.
-  if (!token || staffChatIds().length === 0) return;
+  if (!token || staffChatsFor(b.location).length === 0) return;
 
   // Собираем текст сообщения построчно. Пустые (необязательные) поля пропускаем.
   // Шлём простым текстом (без Markdown) — так надёжнее: не нужно экранировать
   // спецсимволы, любые данные клиента отправятся без риска ошибки форматирования.
   const lines: string[] = ["🔔 Новая заявка FlyGuru", ""];
-  // Заявка со второй точки (метки phuquoc-*): первой строкой, чтобы в чате её
-  // не приняли за нячангскую.
-  if (isPhuQuocSrc(b.src)) lines.push("📍 Точка: Фукуок");
+  // Заявка со второй точки: первой строкой, чтобы в общем чате её не приняли
+  // за нячангскую.
+  if (b.location === "phuquoc") lines.push("📍 Точка: Фукуок");
   if (b.serviceName) lines.push(`📋 Услуга: ${b.serviceName}`);
   lines.push(`👤 Имя: ${b.clientName}`);
   const contactLine = b.messenger
@@ -115,7 +145,7 @@ export async function sendBookingNotification(
   // попадаешь туда, где заявку обрабатывают, а не ищешь адрес по закладкам.
   lines.push("", `Открыть: ${SITE_URL}/admin/bookings`);
 
-  await sendToStaffChats(lines.join("\n"), COVER.booking);
+  await sendToStaffChats(lines.join("\n"), COVER.booking, b.location);
 }
 
 // Уведомление в группу ИНСТРУКТОРОВ: админ подтвердил заявку → появилась
@@ -126,13 +156,10 @@ export async function sendInstructorsBookingAlert(b: {
   serviceName: string | null;
   scheduledTime: string | null;
   preferredDate: string | null;
-  src?: string | null; // метка источника заявки
+  location: SchoolLocation; // точка заявки: в группу её инструкторов
 }): Promise<void> {
-  const chatId = process.env.TELEGRAM_INSTRUCTORS_CHAT_ID;
-  if (!chatId) return; // группа ещё не подключена — тихо выходим
-  // Заявки Фукуока в эту группу не шлём (решение David, 08.12.2026): здесь
-  // инструкторы Нячанга, а у Фукуока позже будет своя группа.
-  if (isPhuQuocSrc(b.src)) return;
+  const chatId = instructorsChatFor(b.location);
+  if (!chatId) return; // группа точки ещё не подключена — тихо выходим
 
   const lines = [
     `🟢 Новая запись${b.bookingNo ? ` #${b.bookingNo}` : ""}`,
@@ -151,9 +178,16 @@ export async function sendInstructorsBookingAlert(b: {
 // закроет. Крон дёргает это утром (open) и вечером (close).
 const SHIFT_URL = `${SITE_URL}/instructor/shift`;
 
-export async function sendShiftReminder(kind: "open" | "close"): Promise<boolean> {
-  const chatId = process.env.TELEGRAM_INSTRUCTORS_CHAT_ID;
+// Каждой точке в свою группу, время пока одно (8:30 и 17:30, решение David
+// 14.12.2026: поменяем, когда у Фукуока будет своё расписание).
+// null: группа Фукуока ещё не подключена, это не сбой.
+export async function sendShiftReminder(
+  kind: "open" | "close",
+  location: SchoolLocation = "nhatrang",
+): Promise<boolean | null> {
+  const chatId = instructorsChatFor(location);
   if (!chatId) {
+    if (location === "phuquoc") return null;
     // Молчаливый выход тут — главный подозреваемый в «напоминалка не пришла»,
     // поэтому оставляем след в логах крона, а не гадаем потом.
     console.error("[telegram] TELEGRAM_INSTRUCTORS_CHAT_ID не задан — напоминалка не отправлена");
@@ -172,7 +206,10 @@ export async function sendShiftReminder(kind: "open" | "close"): Promise<boolean
       : [
           "🌇 Закрытие смены",
           "",
-          "Уходите — сделайте фото у бара на выходе, оно закроет смену. Оборудование снимать не надо.",
+          // Бар на выходе есть только у пляжа Нячанга (Marina Beach).
+          location === "phuquoc"
+            ? "Уходите — сделайте фото на выходе, оно закроет смену. Оборудование снимать не надо."
+            : "Уходите — сделайте фото у бара на выходе, оно закроет смену. Оборудование снимать не надо.",
           "",
           SHIFT_URL,
         ].join("\n");
@@ -183,10 +220,13 @@ export async function sendShiftReminder(kind: "open" | "close"): Promise<boolean
 // Свободное сообщение в рабочий чат админа. Нужно там, где текст не подходит
 // ни под «новая заявка», ни под напоминание о смене: например, клиент сам
 // отменил свою запись в кабинете — это надо увидеть до того, как инструктор
-// поедет на воду.
-export async function sendStaffMessage(text: string): Promise<void> {
-  if (staffChatIds().length === 0) return;
-  await sendToStaffChats(text);
+// поедет на воду. location: про какую точку сообщение (кому ещё слать).
+export async function sendStaffMessage(
+  text: string,
+  location: SchoolLocation = "nhatrang",
+): Promise<void> {
+  if (staffChatsFor(location).length === 0) return;
+  await sendToStaffChats(text, undefined, location);
 }
 
 // Запрос из магазина (форма «Перезвоните мне» на /shop). В отличие от заявок на

@@ -30,9 +30,13 @@ export async function GET(request: NextRequest) {
   }
 
   const type = request.nextUrl.searchParams.get("type") === "open" ? "open" : "close";
-  const sent = await sendShiftReminder(type);
-  if (!sent) {
-    return NextResponse.json({ type, sent: false }, { status: 502 });
-  }
-  return NextResponse.json({ type, sent: true });
+  // Каждой точке в свою группу инструкторов. Группы Фукуока может ещё не
+  // быть (null): это не сбой, крон отвечает 502 только если не дошло туда,
+  // куда должно было.
+  const [nhatrang, phuquoc] = await Promise.all([
+    sendShiftReminder(type, "nhatrang"),
+    sendShiftReminder(type, "phuquoc"),
+  ]);
+  const ok = nhatrang === true && phuquoc !== false;
+  return NextResponse.json({ type, sent: ok, nhatrang, phuquoc }, { status: ok ? 200 : 502 });
 }

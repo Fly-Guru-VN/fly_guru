@@ -263,6 +263,7 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
     preferredTime,
     refLine,
     src,
+    location: locationOfTag(src),
     // Про сертификат в чате говорим отдельной строкой: админ должен увидеть
     // номер сразу, а не искать его в карточке заявки.
     comment: [

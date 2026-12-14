@@ -268,6 +268,7 @@ export async function bookAction(
     preferredDate: input.date,
     comment: `${when}${comment ? ` · ${comment}` : ""}`,
     src: "cabinet",
+    location: "nhatrang",
   });
 
   return { ok: true };
@@ -288,7 +289,7 @@ export async function cancelAction(
 
   const { data: booking, error: bookingError } = await supabase
     .from("bookings")
-    .select("id, booking_no, preferred_date, scheduled_time, status, client_name")
+    .select("id, booking_no, preferred_date, scheduled_time, status, client_name, location")
     .eq("id", bookingId)
     .eq("client_id", who.clientId)
     .maybeSingle();
@@ -341,6 +342,7 @@ export async function cancelAction(
     ]
       .filter(Boolean)
       .join("\n"),
+    booking.location,
   );
 
   return { ok: true };

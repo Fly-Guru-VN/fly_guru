@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sendBookingNotification, sendInstructorsBookingAlert, sendShiftReminder } from "./telegram";
+import {
+  sendBookingNotification,
+  sendInstructorsBookingAlert,
+  sendShiftReminder,
+  sendStaffMessage,
+} from "./telegram";
 
 test("напоминание возвращает true только после успешного ответа Telegram", async () => {
   const oldToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -78,6 +83,7 @@ test("длинная заявка уходит текстом, но без чу�
       serviceName: null,
       clientName: "Гость",
       contact: "0900000000",
+      location: "nhatrang",
       comment: "я".repeat(1100),
     });
     assert.match(requestUrl, /sendMessage$/);
@@ -110,6 +116,7 @@ test("заявка уходит в каждый рабочий чат из сп�
       serviceName: "Тандем",
       clientName: "Гость",
       contact: "0900000000",
+      location: "nhatrang",
     });
     assert.deepEqual(chats.sort(), ["111", "222"]);
   } finally {
@@ -146,38 +153,95 @@ async function captureTelegram(
   return bodies;
 }
 
-test("заявка с баннера Фукуока помечена точкой в чате админов", async () => {
-  const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_CHAT_ID: "111" };
-  const [phuQuoc] = await captureTelegram(env, () =>
-    sendBookingNotification({
-      serviceName: "Полёт в тандеме (взрослый)",
-      clientName: "Guest",
-      contact: "0900000000",
-      src: "phuquoc-banner",
-    }),
-  );
-  assert.match(phuQuoc, /Точка: Фукуок/);
+const chatOf = (body: string) => JSON.parse(body).chat_id as string;
+const NO_PQ = { TELEGRAM_PHUQUOC_CHAT_ID: "", TELEGRAM_PHUQUOC_INSTRUCTORS_CHAT_ID: "" };
 
-  // Без метки сообщение как раньше.
-  const [plain] = await captureTelegram(env, () =>
-    sendBookingNotification({ serviceName: null, clientName: "Гость", contact: "0900000000" }),
-  );
+const booking = (location: "nhatrang" | "phuquoc") => () =>
+  sendBookingNotification({
+    serviceName: "Полёт в тандеме (взрослый)",
+    clientName: "Guest",
+    contact: "0900000000",
+    // Метка нарочно нячангская: точку решает сама заявка, а не метка.
+    src: "instagram",
+    location,
+  });
+
+test("заявка Фукуока помечена точкой и без чата Фукуока уходит в общий чат", async () => {
+  const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_CHAT_ID: "111", ...NO_PQ };
+  const phuQuoc = await captureTelegram(env, booking("phuquoc"));
+  assert.deepEqual(phuQuoc.map(chatOf), ["111"]);
+  assert.match(phuQuoc[0], /Точка: Фукуок/);
+
+  const [plain] = await captureTelegram(env, booking("nhatrang"));
   assert.doesNotMatch(plain, /Фукуок/);
 });
 
-test("заявка Фукуока не уходит в группу инструкторов Нячанга", async () => {
-  const env = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_INSTRUCTORS_CHAT_ID: "test-chat" };
-  const alert = (src: string | null) => () =>
+test("с чатом Фукуока его заявка уходит в оба чата, нячангская только в общий", async () => {
+  const env = {
+    TELEGRAM_BOT_TOKEN: "test-token",
+    TELEGRAM_CHAT_ID: "111, 222",
+    TELEGRAM_PHUQUOC_CHAT_ID: "333,111",
+  };
+  const phuQuoc = await captureTelegram(env, booking("phuquoc"));
+  assert.deepEqual(phuQuoc.map(chatOf).sort(), ["111", "222", "333"], "без дублей");
+  const nhatrang = await captureTelegram(env, booking("nhatrang"));
+  assert.deepEqual(nhatrang.map(chatOf).sort(), ["111", "222"]);
+});
+
+test("запись уходит в группу инструкторов своей точки", async () => {
+  const alert = (location: "nhatrang" | "phuquoc") => () =>
     sendInstructorsBookingAlert({
       bookingNo: 1,
       serviceName: "Тандем",
       scheduledTime: "10:00",
       preferredDate: "2026-12-09",
-      src,
+      location,
     });
-  assert.equal((await captureTelegram(env, alert("phuquoc-banner"))).length, 0);
-  assert.equal((await captureTelegram(env, alert("instagram"))).length, 1);
-  assert.equal((await captureTelegram(env, alert(null))).length, 1);
+  const noPq = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_INSTRUCTORS_CHAT_ID: "nt", ...NO_PQ };
+  assert.equal((await captureTelegram(noPq, alert("phuquoc"))).length, 0, "в Нячанг не уходит");
+  assert.deepEqual((await captureTelegram(noPq, alert("nhatrang"))).map(chatOf), ["nt"]);
+
+  const withPq = { ...noPq, TELEGRAM_PHUQUOC_INSTRUCTORS_CHAT_ID: "pq" };
+  assert.deepEqual((await captureTelegram(withPq, alert("phuquoc"))).map(chatOf), ["pq"]);
+  assert.deepEqual((await captureTelegram(withPq, alert("nhatrang"))).map(chatOf), ["nt"]);
+});
+
+test("напоминание о смене: группа Фукуока по своей точке, без неё не сбой", async () => {
+  const base = { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_INSTRUCTORS_CHAT_ID: "nt", ...NO_PQ };
+  let result: boolean | null = true;
+  const none = await captureTelegram(base, async () => {
+    result = await sendShiftReminder("close", "phuquoc");
+  });
+  assert.equal(result, null);
+  assert.equal(none.length, 0);
+
+  const pq = await captureTelegram(
+    { ...base, TELEGRAM_PHUQUOC_INSTRUCTORS_CHAT_ID: "pq" },
+    async () => {
+      result = await sendShiftReminder("close", "phuquoc");
+    },
+  );
+  assert.equal(result, true);
+  assert.deepEqual(pq.map(chatOf), ["pq"]);
+  assert.doesNotMatch(pq[0], /у бара/, "бар на выходе есть только в Нячанге");
+
+  const nt = await captureTelegram(base, async () => {
+    await sendShiftReminder("close");
+  });
+  assert.deepEqual(nt.map(chatOf), ["nt"]);
+  assert.match(nt[0], /у бара на выходе/);
+});
+
+test("служебное сообщение про Фукуок уходит и в его чат", async () => {
+  const env = {
+    TELEGRAM_BOT_TOKEN: "test-token",
+    TELEGRAM_CHAT_ID: "111",
+    TELEGRAM_PHUQUOC_CHAT_ID: "333",
+  };
+  const pq = await captureTelegram(env, () => sendStaffMessage("отмена", "phuquoc"));
+  assert.deepEqual(pq.map(chatOf).sort(), ["111", "333"]);
+  const nt = await captureTelegram(env, () => sendStaffMessage("отмена"));
+  assert.deepEqual(nt.map(chatOf), ["111"]);
 });
 
 test("время брони из формы помечено как ждущее предоплату", async () => {
@@ -189,12 +253,18 @@ test("время брони из формы помечено как ждущее
       contact: "0900000000",
       preferredDate: "2026-12-12",
       preferredTime: "14:30",
+      location: "nhatrang",
     }),
   );
   assert.match(withTime, /Время: 14:30 \(бронь, ждёт предоплату\)/);
 
   const [noTime] = await captureTelegram(env, () =>
-    sendBookingNotification({ serviceName: null, clientName: "Гость", contact: "0900000000" }),
+    sendBookingNotification({
+      serviceName: null,
+      clientName: "Гость",
+      contact: "0900000000",
+      location: "nhatrang",
+    }),
   );
   assert.doesNotMatch(noTime, /Время:/);
 });
