@@ -1,4 +1,6 @@
 import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
+import { viewLocation } from "@/lib/viewLocation";
 import { createClient } from "@/lib/supabase/server";
 import { getFullDict } from "@/lib/dictionaries";
 import { getFullEquipment } from "@/lib/equipment";
@@ -47,6 +49,8 @@ async function loadStaff(
 export default async function AdminSettingsPage() {
   const user = await getAppUser();
   if (!user) return null; // layout уже средиректил бы; страховка для типов
+  // Новая единица инвентаря: в режиме одной точки сразу в неё.
+  const equipmentLocation = locationFieldProps(user, await viewLocation(user));
 
   const supabase = await createClient();
   const today = vnToday();
@@ -138,7 +142,7 @@ export default async function AdminSettingsPage() {
             hint="По одной на строку — «Доска №1», «Fanatic 5.8»…"
             placeholder="Доска №1"
             items={equipment}
-            staffLocation={user.location}
+            location={equipmentLocation}
           />
           <EquipmentManager
             kind="wing"
@@ -146,7 +150,7 @@ export default async function AdminSettingsPage() {
             hint="По одному на строку — «Крыло 4.0», «Duotone Unit 5»…"
             placeholder="Крыло 4.0"
             items={equipment}
-            staffLocation={user.location}
+            location={equipmentLocation}
           />
         </div>
       </div>

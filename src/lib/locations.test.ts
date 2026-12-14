@@ -7,6 +7,7 @@ import {
   locationOfTag,
   recordLocation,
   SCHOOL_LOCATIONS,
+  withLocation,
 } from "./locations";
 
 test("точка по метке: phuquoc* = Фукуок, остальное и пустое = Нячанг", () => {
@@ -45,13 +46,38 @@ test("поле точки: у сотрудника с точкой скрыто,
   assert.deepEqual(locationFieldProps({ role: "instructor", location: "phuquoc" }), {
     staffLocation: "phuquoc",
     defaultValue: null,
+    fixed: null,
   });
   assert.deepEqual(locationFieldProps({ role: "smm", location: null }), {
     staffLocation: null,
     defaultValue: "nhatrang",
+    fixed: null,
   });
   assert.deepEqual(locationFieldProps({ role: "admin", location: null }), {
     staffLocation: null,
     defaultValue: null,
+    fixed: null,
   });
+});
+
+test("поле точки: админ в режиме одной точки пишет в неё, своя точка сотрудника важнее", () => {
+  assert.deepEqual(locationFieldProps({ role: "admin", location: null }, "phuquoc"), {
+    staffLocation: null,
+    defaultValue: "phuquoc",
+    fixed: "phuquoc",
+  });
+  assert.deepEqual(locationFieldProps({ role: "instructor", location: "nhatrang" }, "phuquoc"), {
+    staffLocation: "nhatrang",
+    defaultValue: null,
+    fixed: null,
+  });
+});
+
+test("точки клиента: без повторов, порядок Нячанг, Фукуок, мусор не попадает", () => {
+  assert.deepEqual(withLocation([], "phuquoc"), ["phuquoc"]);
+  assert.deepEqual(withLocation(["phuquoc"], "nhatrang"), ["nhatrang", "phuquoc"]);
+  const both = withLocation(["nhatrang"], "phuquoc");
+  assert.equal(withLocation(both, "nhatrang"), both, "повтор не создаёт новый список");
+  assert.deepEqual(withLocation(["nhatrang"], "hanoi"), ["nhatrang"]);
+  assert.deepEqual(withLocation([], null), []);
 });

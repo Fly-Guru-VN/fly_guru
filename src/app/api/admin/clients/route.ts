@@ -3,6 +3,7 @@ import { getActiveAppUser, isOffice } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { vnDay, vnToday } from "@/lib/dates";
 import { loadClientList, selectIn, SOURCE_LABEL } from "@/lib/clientList";
+import { LOCATION_LABELS, withLocation, type SchoolLocation } from "@/lib/locations";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
 
 // Excel со списком клиентов: /api/admin/clients?q&seg&sort. Поиск, группа и сортировка —
@@ -30,11 +31,11 @@ export async function GET(request: NextRequest) {
     .filter((c) => c.referrer_type === "agent" && c.referrer_id)
     .map((c) => c.referrer_id as string);
 
-  const [subs, members, agents] = await Promise.all([
-    selectIn<{ client_id: string; status: string }>(ids, (chunk) =>
+  const [subs, members, agents, bookingPlaces] = await Promise.all([
+    selectIn<{ client_id: string; status: string; location: string }>(ids, (chunk) =>
       supabase
         .from("subscriptions")
-        .select("client_id, status")
+        .select("client_id, status, location")
         .in("client_id", chunk),
     ),
     selectIn<{ client_id: string }>(ids, (chunk) =>
@@ -48,7 +49,17 @@ export async function GET(request: NextRequest) {
           .select("id, ref_code, user:users!user_id(name)")
           .in("id", chunk),
     ),
+    selectIn<{ client_id: string; location: string }>(ids, (chunk) =>
+      supabase.from("bookings").select("client_id, location").in("client_id", chunk),
+    ),
   ]);
+
+  // Точки клиента, как на экране: занятия, абонементы и заявки.
+  const placesById = new Map<string, SchoolLocation[]>();
+  const addPlace = (id: string, loc: string) =>
+    placesById.set(id, withLocation(placesById.get(id) ?? visits(id).locations, loc));
+  for (const r of subs) addPlace(r.client_id, r.location);
+  for (const r of bookingPlaces) addPlace(r.client_id, r.location);
 
   const activeSub = new Set(
     subs.filter((s) => s.status === "active").map((s) => s.client_id),
@@ -70,6 +81,7 @@ export async function GET(request: NextRequest) {
       "Telegram",
       "Возраст",
       "Город",
+      "Точка",
       "Источник",
       "Кто привёл",
       "Член клуба",
@@ -96,6 +108,7 @@ export async function GET(request: NextRequest) {
       c.telegram_username ? `@${c.telegram_username}` : "",
       c.age ?? "",
       c.city ?? "",
+      (placesById.get(c.id) ?? v.locations).map((l) => LOCATION_LABELS[l]).join(" + "),
       SOURCE_LABEL[c.source] ?? c.source,
       referrer,
       member.has(c.id) ? "да" : "",

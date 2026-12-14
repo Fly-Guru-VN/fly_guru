@@ -94,7 +94,7 @@ export function SellSubscriptionForm({
     <form action={formAction} className="space-y-3">
       {prefill && <input type="hidden" name="bookingId" value={prefill.bookingId} />}
       <LocationField
-        staffLocation={location.staffLocation}
+        {...location}
         defaultValue={prefill?.location ?? location.defaultValue}
       />
       <label className="block text-xs text-muted">

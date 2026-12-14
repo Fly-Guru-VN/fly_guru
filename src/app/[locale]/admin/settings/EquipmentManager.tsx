@@ -5,7 +5,7 @@ import { addEquipmentAction, toggleEquipmentAction } from "../actions";
 import type { EquipmentItem, EquipmentKind } from "@/lib/equipment";
 import { Spinner } from "@/components/Spinner";
 import { LocationField } from "@/components/cabinet/LocationField";
-import { LOCATION_LABELS, SCHOOL_LOCATIONS, type SchoolLocation } from "@/lib/locations";
+import { LOCATION_LABELS, SCHOOL_LOCATIONS, type LocationFieldValue } from "@/lib/locations";
 
 // Управление инвентарём (пак C): один блок на вид — «Доски» или «Крылья».
 // Как DictionaryManager, но с привязкой к kind. Скрытые единицы показываем
@@ -21,7 +21,7 @@ export function EquipmentManager({
   hint,
   placeholder,
   items,
-  staffLocation,
+  location,
 }: {
   kind: EquipmentKind;
   title: string;
@@ -29,7 +29,7 @@ export function EquipmentManager({
   placeholder: string;
   items: EquipmentItem[];
   // Точка того, кто добавляет (0077). У админа её нет: точку выбирают в форме.
-  staffLocation: SchoolLocation | null;
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(addEquipmentAction, {
     error: null,
@@ -92,7 +92,7 @@ export function EquipmentManager({
 
       <form action={formAction} className="mt-4 space-y-3 border-t border-line pt-4">
         <input type="hidden" name="kind" value={kind} />
-        <LocationField staffLocation={staffLocation} />
+        <LocationField {...location} />
         <div className="flex items-start gap-2">
           <label className="min-w-0 flex-1 text-xs text-muted">
             Новая единица

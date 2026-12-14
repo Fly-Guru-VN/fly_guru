@@ -3,6 +3,7 @@ import { loadAllClients } from "@/lib/clients";
 import { loadAllSessions } from "@/lib/sessions";
 import { phoneDigits } from "@/lib/phone";
 import { failIfReadError } from "@/lib/dbError";
+import { withLocation, type SchoolLocation } from "@/lib/locations";
 
 // Список клиентов с поиском и сортировкой — общий для экрана «Клиенты» (админ и
 // СММщик) и его выгрузки в Excel. Считается в одном месте, чтобы файл не мог
@@ -45,6 +46,7 @@ interface SessionRow {
   client_id: string | null;
   amount: number | null;
   date: string;
+  location: SchoolLocation;
   service: { category: string | null } | null;
 }
 
@@ -90,6 +92,8 @@ export interface VisitStats {
   sessions: number;
   spent: number;
   lastVisit: string | null;
+  /** Точки, где клиент катал (0077), в порядке SCHOOL_LOCATIONS. */
+  locations: SchoolLocation[];
 }
 
 /**
@@ -116,7 +120,7 @@ export async function loadClientList(
     // и число занятий, и сумму трат у клиентов.
     loadAllSessions<SessionRow>(
       supabase,
-      "client_id, amount, date, service:services(category)",
+      "client_id, amount, date, location, service:services(category)",
     ),
     // Членов клуба десятки — одним запросом.
     supabase.from("memberships").select("client_id"),
@@ -147,7 +151,7 @@ export async function loadClientList(
   const visits = (id: string): VisitStats => {
     let s = byId.get(id);
     if (!s) {
-      s = { sessions: 0, spent: 0, lastVisit: null };
+      s = { sessions: 0, spent: 0, lastVisit: null, locations: [] };
       byId.set(id, s);
     }
     return s;
@@ -166,6 +170,7 @@ export async function loadClientList(
     const s = visits(r.client_id as string);
     s.sessions += 1;
     s.spent += (r.amount as number) ?? 0;
+    s.locations = withLocation(s.locations, r.location);
     if (!s.lastVisit || r.date > s.lastVisit) s.lastVisit = r.date;
 
     const f = facts(r.client_id as string);

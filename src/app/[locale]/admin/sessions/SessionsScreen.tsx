@@ -9,6 +9,8 @@ import { deleteSessionAction, updateSessionAction } from "../actions";
 import { ConfirmSubmit } from "../ConfirmSubmit";
 import { SaveForm } from "../SaveForm";
 import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import {
   LOCATION_LABELS,
   SCHOOL_LOCATIONS,
@@ -67,11 +69,14 @@ function SessionCard({
   services,
   staff,
   paymentMethods,
+  showLocation,
 }: {
   s: SessionRow;
   services: { id: string; name: string }[];
   staff: { id: string; name: string }[];
   paymentMethods: { id: string; name: string }[];
+  /** Экран про обе точки: занятие Фукуока метим бейджем. */
+  showLocation: boolean;
 }) {
   const isWriteoff = s.subscription_id !== null;
 
@@ -79,7 +84,10 @@ function SessionCard({
     <details className="group rounded-2xl border border-line bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-bold">{s.clients?.name ?? "Без клиента"}</p>
+          <p className="flex items-center gap-2">
+            <span className="min-w-0 truncate font-bold">{s.clients?.name ?? "Без клиента"}</span>
+            {showLocation && s.location === "phuquoc" && <PhuQuocBadge />}
+          </p>
           <p className="truncate text-xs text-muted">
             {[
               s.date,
@@ -310,11 +318,12 @@ export async function SessionsScreen({
 
   const supabase = await createClient();
   const user = await getAppUser();
+  const location = await viewLocation(user);
   const paymentMethods = await getActiveDict(supabase, "payment_methods");
   // Период здесь по дате ЗАНЯТИЯ, а не по денежной (0042): это список работы —
   // что откатали, то и правим. Деньги по месяцам смотрят в «Статистике».
-  const sessionsQuery = (columns: string) =>
-    supabase
+  const sessionsQuery = (columns: string) => {
+    const query = supabase
       .from("sessions")
       .select(columns)
       .gte("date", range.fromDay)
@@ -322,6 +331,8 @@ export async function SessionsScreen({
       .order("date", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(300);
+    return location ? query.eq("location", location) : query;
+  };
   const [firstTry, clientsRes, servicesRes, staffRes, hidden] = await Promise.all([
     sessionsQuery(`${SESSION_COLS}, paid_on`),
     // Полный список клиентов постранично (lib/clients): .limit(1000) молча
@@ -381,7 +392,7 @@ export async function SessionsScreen({
             staff={staff}
             today={today}
             paymentMethods={paymentMethods}
-            location={locationFieldProps(user ?? { role: "admin", location: null })}
+            location={locationFieldProps(user ?? { role: "admin", location: null }, location)}
           />
         </div>
       </details>
@@ -440,6 +451,7 @@ export async function SessionsScreen({
             services={services}
             staff={staff}
             paymentMethods={paymentMethods}
+            showLocation={!location}
           />
         ))}
       </div>

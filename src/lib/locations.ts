@@ -44,18 +44,38 @@ export function recordLocation(
   return isSchoolLocation(formValue) ? formValue : null;
 }
 
+// Добавить точку в список без повторов, в порядке SCHOOL_LOCATIONS (точки
+// клиента по его записям). Не точка, а мусор, список не меняет.
+export function withLocation(list: SchoolLocation[], loc: unknown): SchoolLocation[] {
+  if (!isSchoolLocation(loc) || list.includes(loc)) return list;
+  return SCHOOL_LOCATIONS.filter((l) => l === loc || list.includes(l));
+}
+
 export const LOCATION_REQUIRED = "Выберите точку: Нячанг или Фукуок.";
 
 // Что передать в поле «Точка» формы новой записи (LocationField). Сотруднику с
 // точкой поле не нужно. СММщику заранее выбран Нячанг: он почти всегда там,
 // а переключить можно (решение David от 14.12.2026). Админу заранее не
 // выбрано ничего.
-export function locationFieldProps(user: {
-  role: string;
-  location: SchoolLocation | null;
-}): { staffLocation: SchoolLocation | null; defaultValue: SchoolLocation | null } {
-  if (user.location) return { staffLocation: user.location, defaultValue: null };
-  return { staffLocation: null, defaultValue: user.role === "smm" ? "nhatrang" : null };
+//
+// fixedTo: админ смотрит одну точку (переключатель в шапке, lib/viewLocation),
+// и новая запись идёт в неё без выбора. Экран, открытый из заявки, передаёт
+// сюда точку самой заявки: запись ложится туда, где клиент записался.
+export function locationFieldProps(
+  user: { role: string; location: SchoolLocation | null },
+  fixedTo: SchoolLocation | null = null,
+): {
+  staffLocation: SchoolLocation | null;
+  defaultValue: SchoolLocation | null;
+  fixed: SchoolLocation | null;
+} {
+  if (user.location) return { staffLocation: user.location, defaultValue: null, fixed: null };
+  if (fixedTo) return { staffLocation: null, defaultValue: fixedTo, fixed: fixedTo };
+  return {
+    staffLocation: null,
+    defaultValue: user.role === "smm" ? "nhatrang" : null,
+    fixed: null,
+  };
 }
 
 export type LocationFieldValue = ReturnType<typeof locationFieldProps>;

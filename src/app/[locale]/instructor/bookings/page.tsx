@@ -8,8 +8,8 @@ import { PageHeader } from "@/components/cabinet/PageHeader";
 import { MemberLinkBar } from "@/components/cabinet/MemberLinkBar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vnd } from "@/lib/stats";
-import { isPhuQuocSrc } from "@/lib/channels";
 import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
+import type { SchoolLocation } from "@/lib/locations";
 
 // «Записи»: заявки, которые админ подтвердил (созвонился, внёс время/возраст/
 // вес). Закреплённые админом — сверху. Любой инструктор может принять запись;
@@ -29,7 +29,7 @@ interface BookingRow {
   pinned: boolean;
   internal_note: string | null;
   city: string | null;
-  src: string | null; // метка источника: по ней видно заявку с Фукуока
+  location: SchoolLocation; // точка заявки (0077): по ней бейдж Фукуока
   paid: boolean | null; // деньги уже получены до занятия (0036)
   accepted_by: string | null;
   services: { name: string; category: string } | null;
@@ -56,7 +56,7 @@ export default async function InstructorBookingsPage() {
   // Профиль и список записей не зависят друг от друга — грузим параллельно,
   // а не по очереди (каждый поход к базе в другом регионе стоит ~200 мс).
   const cols =
-    "id, client_name, locale, phone, preferred_date, scheduled_time, age, weight, pinned, internal_note, city, src, accepted_by, services(name, category), accepted:users!accepted_by(name)";
+    "id, client_name, locale, phone, preferred_date, scheduled_time, age, weight, pinned, internal_note, city, location, accepted_by, services(name, category), accepted:users!accepted_by(name)";
   const bookingsQuery = (columns: string) =>
     supabase
       .from("bookings")
@@ -155,7 +155,7 @@ export default async function InstructorBookingsPage() {
                   <p className="flex items-center gap-2 font-bold">
                     {b.pinned && <span title="Закреплена админом">📌 </span>}
                     <span className="min-w-0 truncate">{b.client_name}</span>
-                    {isPhuQuocSrc(b.src) && <PhuQuocBadge />}
+                    {b.location === "phuquoc" && <PhuQuocBadge />}
                     {free && (
                       <span className="shrink-0 rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">
                         свободна

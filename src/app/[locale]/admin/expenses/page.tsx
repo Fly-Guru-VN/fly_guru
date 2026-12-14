@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
 import { locationFieldProps } from "@/lib/locations";
+import { viewLocation } from "@/lib/viewLocation";
 import { vnMonth, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getFinance } from "@/lib/finance";
@@ -223,7 +224,10 @@ export default async function AdminExpensesPage({
               action={addExpenseAction}
               today={vnToday()}
               categories={categories}
-              location={locationFieldProps(user ?? { role: "admin", location: null })}
+              location={locationFieldProps(
+                user ?? { role: "admin", location: null },
+                await viewLocation(user),
+              )}
             />
           </div>
         </div>

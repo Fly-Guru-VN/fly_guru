@@ -101,7 +101,7 @@ export function RecordForm({
         <input type="hidden" name="bookingId" value={prefill.bookingId} />
       )}
       <LocationField
-        staffLocation={location.staffLocation}
+        {...location}
         defaultValue={prefill?.location ?? location.defaultValue}
       />
 

@@ -1,6 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
 import { vnMonth } from "@/lib/dates";
-import { isPhuQuocSrc } from "@/lib/channels";
 import type { SchoolLocation } from "@/lib/locations";
 import { hiddenStaffIds } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
@@ -68,7 +67,7 @@ export interface DayBooking {
   time: string | null;
   serviceName: string | null;
   acceptedName: string | null;
-  // Запись со второй точки, острова Фукуок (метки phuquoc-*, 08.12.2026).
+  // Запись со второй точки, острова Фукуок (с 0077 по точке самой заявки).
   phuQuoc: boolean;
 }
 
@@ -116,14 +115,17 @@ async function loadMonthShifts(
   supabase: Supabase,
   fromDay: string,
   toDay: string,
+  location: SchoolLocation | null,
 ): Promise<{ data: MonthShiftRow[] }> {
-  const { data, error } = await supabase
+  let query = supabase
     .from("shifts")
     .select(
       "id, instructor_id, date, note, planned, opened_at, closed_at, open_comment, close_comment, bonus_cancelled, bonus_comment, instructor:users!instructor_id(name, role)",
     )
     .gte("date", fromDay)
     .lt("date", toDay);
+  if (location) query = query.eq("location", location);
+  const { data, error } = await query;
 
   // Колонки премии (0027) в боевой базе есть. Повтор запроса без них убран
   // 16.08.2026: он ловил любую ошибку и оставлял календарь пустым — месяц без
@@ -159,22 +161,28 @@ async function loadStaff(supabase: Supabase): Promise<StaffMember[]> {
   return ((res.data ?? []) as StaffMember[]).filter((u) => !hidden.has(u.id));
 }
 
+// location: календарь одной точки (переключатель админа). null = обе точки.
+// Список сотрудников не режем: кого показать в карточке дня, решает экран.
 export async function getMonthCalendar(
   supabase: Supabase,
   ym: string,
+  location: SchoolLocation | null = null,
 ): Promise<MonthCalendar> {
   const { fromDay, toDay } = vnMonth(ym);
 
+  let bookingsQuery = supabase
+    .from("bookings")
+    .select(
+      "id, client_name, preferred_date, scheduled_time, location, services(name), accepted:users!accepted_by(name)",
+    )
+    .eq("status", "confirmed")
+    .gte("preferred_date", fromDay)
+    .lt("preferred_date", toDay);
+  if (location) bookingsQuery = bookingsQuery.eq("location", location);
+
   const [shiftsRes, bookingsRes, staff] = await Promise.all([
-    loadMonthShifts(supabase, fromDay, toDay),
-    supabase
-      .from("bookings")
-      .select(
-        "id, client_name, preferred_date, scheduled_time, src, services(name), accepted:users!accepted_by(name)",
-      )
-      .eq("status", "confirmed")
-      .gte("preferred_date", fromDay)
-      .lt("preferred_date", toDay),
+    loadMonthShifts(supabase, fromDay, toDay, location),
+    bookingsQuery,
     loadStaff(supabase),
   ]);
 
@@ -218,7 +226,7 @@ export async function getMonthCalendar(
       time: (b.scheduled_time as string | null) ?? null,
       serviceName: svc?.name ?? null,
       acceptedName: acc?.name ?? null,
-      phuQuoc: isPhuQuocSrc(b.src as string | null),
+      phuQuoc: b.location === "phuquoc",
     });
   }
 

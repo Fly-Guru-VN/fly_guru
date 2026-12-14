@@ -12,6 +12,7 @@ import {
   SOURCE_LABEL,
   type ClientListRow,
 } from "@/lib/clientList";
+import { LOCATION_LABELS, withLocation, type SchoolLocation } from "@/lib/locations";
 import { vnd } from "@/lib/stats";
 import { updateClientAction } from "../actions";
 import { SaveForm } from "../SaveForm";
@@ -28,6 +29,12 @@ import {
 // оформлений инструктора и продаж; руками их создавать не нужно.
 
 type ClientRow = ClientListRow;
+
+// «Нячанг», «Фукуок» или «Нячанг + Фукуок»; пусто, если записей ещё нет.
+function locationText(locations: SchoolLocation[]): string | null {
+  if (locations.length === 0) return null;
+  return `📍 ${locations.map((l) => LOCATION_LABELS[l]).join(" + ")}`;
+}
 
 // Сортировки списка. Ключ — значение ?sort=, подпись — текст чипса.
 const SORTS = [
@@ -54,6 +61,10 @@ interface ClientStats {
   referrerName: string | null;
   // Бонусные минуты за приглашённых друзей: null — не приглашал и не тратил.
   bonusLeft: number | null;
+  // Где клиент записывался и катал: точки его заявок, занятий и абонементов
+  // (0077). Своей точки у клиента нет, он общий, поэтому список клиентов не
+  // фильтруем, а пишем точку рядом (решение David 14.12.2026).
+  locations: SchoolLocation[];
 }
 
 // Ширины колонок свёрнутой строки. Один и тот же шаблон у карточки и у шапки
@@ -73,7 +84,7 @@ function ClientsHead() {
         <span className="text-right">Потратил</span>
         <span className="text-right">Был</span>
       </div>
-      <div className="w-44 shrink-0" />
+      <div className="w-60 shrink-0" />
       <div className="w-4 shrink-0" />
     </div>
   );
@@ -135,6 +146,7 @@ function ClientCard({
           </p>
           <p className="truncate text-xs text-muted xl:hidden">
             {[
+              locationText(stats.locations),
               c.phone,
               `${stats.sessions} занятий`,
               stats.spent > 0 ? vnd(stats.spent) : null,
@@ -145,7 +157,14 @@ function ClientCard({
         </div>
         {/* Фиксированная ширина на ПК — чтобы бейджи не сдвигали колонку
             «Был» у тех строк, где бейджей нет. */}
-        <div className="flex shrink-0 items-center gap-1.5 xl:w-44 xl:justify-end">
+        <div className="flex shrink-0 items-center gap-1.5 xl:w-60 xl:justify-end">
+          {/* На ПК точка отдельной плашкой, на телефоне она в серой строке
+              под именем: плашка там отняла бы место у имени. */}
+          {stats.locations.length > 0 && (
+            <span className="hidden rounded-full bg-line/50 px-2.5 py-1 text-[11px] font-semibold text-muted xl:inline">
+              {locationText(stats.locations)}
+            </span>
+          )}
           {c.tour_approved && (
             <span
               title="Допущен к выездам (экскурсия/сафари)"
@@ -330,7 +349,13 @@ export async function ClientsScreen({
   const stat = (id: string): ClientStats => {
     let s = statsById.get(id);
     if (!s) {
-      s = { ...visits(id), activeSubs: 0, member: false, referrerName: null, bonusLeft: null };
+      s = {
+        ...visits(id),
+        activeSubs: 0,
+        member: false,
+        referrerName: null,
+        bonusLeft: null,
+      };
       statsById.set(id, s);
     }
     return s;
@@ -354,12 +379,20 @@ export async function ClientsScreen({
     ]),
   );
 
-  const [subs, members, agents, photoUrls, referrers, bonusEarned, bonusSpent] =
-    await Promise.all([
-      selectIn<{ client_id: string; status: string }>(ids, (chunk) =>
+  const [
+    subs,
+    members,
+    agents,
+    photoUrls,
+    referrers,
+    bonusEarned,
+    bonusSpent,
+    bookingPlaces,
+  ] = await Promise.all([
+      selectIn<{ client_id: string; status: string; location: string }>(ids, (chunk) =>
         supabase
           .from("subscriptions")
-          .select("client_id, status")
+          .select("client_id, status, location")
           .in("client_id", chunk),
       ),
       selectIn<{ client_id: string }>(ids, (chunk) =>
@@ -397,9 +430,19 @@ export async function ClientsScreen({
             .eq("services.code", BONUS_SERVICE_CODE)
             .in("client_id", chunk),
       ),
+      // Точки заявок: клиент мог записаться и ещё не откатать.
+      selectIn<{ client_id: string; location: string }>(ids, (chunk) =>
+        supabase.from("bookings").select("client_id, location").in("client_id", chunk),
+      ),
     ]);
   for (const r of subs) {
-    if (r.status === "active") stat(r.client_id as string).activeSubs += 1;
+    const st = stat(r.client_id as string);
+    if (r.status === "active") st.activeSubs += 1;
+    st.locations = withLocation(st.locations, r.location);
+  }
+  for (const r of bookingPlaces) {
+    const st = stat(r.client_id as string);
+    st.locations = withLocation(st.locations, r.location);
   }
   for (const r of members) {
     stat(r.client_id as string).member = true;

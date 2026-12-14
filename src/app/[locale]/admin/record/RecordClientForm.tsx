@@ -110,7 +110,7 @@ export function RecordClientForm({
 
       {/* Точка занятия (0077). Из заявки приезжает её точка. */}
       <LocationField
-        staffLocation={location.staffLocation}
+        {...location}
         defaultValue={prefill?.location ?? location.defaultValue}
       />
 

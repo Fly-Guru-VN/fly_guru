@@ -81,7 +81,7 @@ export function SubscriptionForm({
   return (
     <form action={formAction} className="space-y-4">
       <LocationField
-        staffLocation={location.staffLocation}
+        {...location}
         defaultValue={prefill?.location ?? location.defaultValue}
       />
       {prefill && (

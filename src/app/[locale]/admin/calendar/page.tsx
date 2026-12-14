@@ -9,7 +9,8 @@ import {
 } from "@/lib/shifts";
 import { getDayPayments } from "@/lib/payments";
 import { inShiftCrew } from "@/lib/staff";
-import type { AppRole } from "@/lib/auth";
+import { getAppUser, type AppRole } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
 import { vnd } from "@/lib/stats";
 import { MonthGrid } from "@/components/cabinet/MonthGrid";
 import { CalendarDayCell } from "@/components/cabinet/CalendarDayCell";
@@ -112,7 +113,10 @@ export default async function AdminCalendarPage({
   const today = vnToday();
 
   const supabase = await createClient();
-  const cal = await getMonthCalendar(supabase, ym);
+  // Переключатель точки в шапке: смены и заявки только её. Касса дня ниже
+  // пока по обеим точкам (деньги по точкам отдельным этапом).
+  const view = await viewLocation(await getAppUser());
+  const cal = await getMonthCalendar(supabase, ym, view);
 
   // Выбранный день — только если он валиден и относится к открытому месяцу.
   const selected =
@@ -127,17 +131,21 @@ export default async function AdminCalendarPage({
   // приходилось искать ниже. Внутри группы «на смене» — по времени открытия
   // (кто пришёл раньше, тот выше; ещё не открывшие — в конце группы), дальше по
   // имени, чтобы порядок не прыгал.
-  const staff = [...cal.staff].sort((a, b) => {
-    const sa = shiftByInstr.get(a.id);
-    const sb = shiftByInstr.get(b.id);
-    if (Boolean(sa) !== Boolean(sb)) return sa ? -1 : 1;
-    if (sa && sb) {
-      const oa = sa.openedAt ?? "￿";
-      const ob = sb.openedAt ?? "￿";
-      if (oa !== ob) return oa < ob ? -1 : 1;
-    }
-    return a.name.localeCompare(b.name, "ru");
-  });
+  // В режиме одной точки в карточке дня её люди и те, у кого точки нет
+  // (СММ), плюс все, кто в этот день на смене именно здесь.
+  const staff = [...cal.staff]
+    .filter((u) => !view || !u.location || u.location === view || shiftByInstr.has(u.id))
+    .sort((a, b) => {
+      const sa = shiftByInstr.get(a.id);
+      const sb = shiftByInstr.get(b.id);
+      if (Boolean(sa) !== Boolean(sb)) return sa ? -1 : 1;
+      if (sa && sb) {
+        const oa = sa.openedAt ?? "￿";
+        const ob = sb.openedAt ?? "￿";
+        if (oa !== ob) return oa < ob ? -1 : 1;
+      }
+      return a.name.localeCompare(b.name, "ru");
+    });
 
   // Фото смен выбранного дня (пак C): подтягиваем только для открытого дня.
   const photosByShift: Map<string, ShiftPhoto[]> = selected
@@ -248,7 +256,10 @@ export default async function AdminCalendarPage({
                         <input type="hidden" name="date" value={selected} />
                         {/* Точка смены (0077): у сотрудника с точкой своя, у
                             СММ и админа выбирают здесь (СММ обычно Нячанг). */}
-                        {!u.location && (
+                        {!u.location && view && (
+                          <input type="hidden" name="location" value={view} />
+                        )}
+                        {!u.location && !view && (
                           <select
                             name="location"
                             required
@@ -375,7 +386,7 @@ export default async function AdminCalendarPage({
                     <span className="min-w-0">
                       {b.time ?? "—"} · {b.clientName}
                     </span>
-                    {b.phuQuoc && <PhuQuocBadge />}
+                    {!view && b.phuQuoc && <PhuQuocBadge />}
                   </p>
                   {(b.serviceName || b.acceptedName) && (
                     <p className="text-xs text-muted">

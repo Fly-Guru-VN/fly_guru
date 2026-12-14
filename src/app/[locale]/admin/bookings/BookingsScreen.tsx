@@ -11,7 +11,7 @@ import {
   coverBookingAction,
 } from "../actions";
 import { vnd } from "@/lib/stats";
-import { channelNaming, isPhuQuocSrc } from "@/lib/channels";
+import { channelNaming } from "@/lib/channels";
 import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import { resolveRefOwners, refOwnerLabel, type RefOwner } from "@/lib/refOwner";
 import { firstBasicTrainingByPhone } from "@/lib/agentReward";
@@ -25,6 +25,7 @@ import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { failIfReadError } from "@/lib/dbError";
 import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
 import {
   LOCATION_LABELS,
   SCHOOL_LOCATIONS,
@@ -163,6 +164,7 @@ function BookingCard({
   coverCandidates,
   base,
   srcLabel,
+  showLocation,
 }: {
   b: BookingRow;
   today: string;
@@ -180,6 +182,9 @@ function BookingCard({
   // Подпись канала: у рекламной метки название из «Материалов» («Баннер,
   // Фукуок» вместо phuquoc-banner), у ручного канала как записано.
   srcLabel: string | null;
+  // Экран показывает обе точки: тогда заявку Фукуока метим бейджем. В режиме
+  // одной точки он лишний, вся лента и так про неё.
+  showLocation: boolean;
 }) {
   const badge = statusBadge(b);
   const terminal = TERMINAL.includes(b.status);
@@ -221,8 +226,9 @@ function BookingCard({
           </p>
         </div>
         {/* Вторая точка школы (08.12.2026): заявку с Фукуока видно прямо в
-            свёрнутой строке, чтобы её не взяли в работу как нячангскую. */}
-        {isPhuQuocSrc(b.src) && <PhuQuocBadge />}
+            свёрнутой строке, чтобы её не взяли в работу как нячангскую. С
+            этапа 3 по точке самой заявки (её можно поменять), а не по метке. */}
+        {showLocation && b.location === "phuquoc" && <PhuQuocBadge />}
         {b.rescheduled_at && !terminal && (
           <span className="rounded-full bg-sky-500/10 px-2 py-1 text-[11px] font-semibold text-sky-600">
             Перенесена
@@ -621,7 +627,8 @@ export async function BookingsScreen({
   const supabase = await createClient();
   const today = vnToday();
   const user = await getAppUser();
-  const locationField = locationFieldProps(user ?? { role: "admin", location: null });
+  const location = await viewLocation(user);
+  const locationField = locationFieldProps(user ?? { role: "admin", location: null }, location);
   const [paymentMethods, channels, materialsRes] = await Promise.all([
     getActiveDict(supabase, "payment_methods"),
     getChannelNames(supabase),
@@ -651,13 +658,15 @@ export async function BookingsScreen({
   // без paid_on, без связей 0038» убрана 16.08.2026: миграции накатаны, а
   // подстраховка глотала любую ошибку и отдавала ленту без отметок об оплате и
   // без связей с занятиями — то есть тихо неправильную.
-  const res = await supabase
+  let bookingsQuery = supabase
     .from("bookings")
     .select(
       "id, booking_no, client_name, phone, telegram_username, preferred_date, scheduled_time, age, weight, status, pinned, ref_code, src, location, city, locale, utm, internal_note, client_id, rescheduled_at, created_at, payment_method_id, paid, paid_on, subscription_id, services(name, category), accepted:users!accepted_by(name), payment:payment_methods(name), session:sessions!session_id(id, date, amount, services(name), instructor:users!instructor_id(name))",
     )
     .order("created_at", { ascending: false })
     .limit(200);
+  if (location) bookingsQuery = bookingsQuery.eq("location", location);
+  const res = await bookingsQuery;
 
   failIfReadError(res.error, "не удалось прочитать заявки");
 
@@ -708,12 +717,16 @@ export async function BookingsScreen({
   // нелистаемый. В карточке из них остаются соседние по дате (±3 дня).
   const coverFrom = new Date(`${today}T00:00:00Z`);
   coverFrom.setUTCDate(coverFrom.getUTCDate() - 14);
-  const { data: recentSessionRows } = await supabase
+  // В режиме одной точки и занятия только её: привязка к занятию перевела бы
+  // заявку в его точку, и она пропала бы из ленты.
+  let recentQuery = supabase
     .from("sessions")
     .select("id, date, amount, clients(name), services(name), instructor:users!instructor_id(name)")
     .gte("date", coverFrom.toISOString().slice(0, 10))
     .order("date", { ascending: false })
     .limit(200);
+  if (location) recentQuery = recentQuery.eq("location", location);
+  const { data: recentSessionRows } = await recentQuery;
   const recentSessions = (recentSessionRows ?? []) as unknown as SessionLink[];
 
   // Соседние по дате занятия: считаем от дня, на который записан гость, а если
@@ -816,6 +829,7 @@ export async function BookingsScreen({
             coverCandidates={coverCandidatesFor(b)}
             base={base}
             srcLabel={naming.labelOf(b.src)}
+            showLocation={!location}
           />
         ))}
       </div>

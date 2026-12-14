@@ -1,6 +1,8 @@
 // Экран «Абонементы» — общий для админа и СММщика (кабинет /smm).
 import Link from "next/link";
-import { locationFieldProps, type LocationFieldValue } from "@/lib/locations";
+import { locationFieldProps, type LocationFieldValue, type SchoolLocation } from "@/lib/locations";
+import { viewLocation } from "@/lib/viewLocation";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agentSubscriptionNote } from "@/lib/agentReward";
@@ -51,6 +53,9 @@ interface SubRow {
   expires_at: string | null;
   status: string;
   paid_at: string | null;
+  // Точка продажи (0077). Абонемент общий для обеих точек, поэтому список им
+  // не фильтруем (решение David 14.12.2026), только метим в режиме «Все».
+  location: SchoolLocation;
   clients: { name: string } | null;
   seller: { name: string } | null;
 }
@@ -118,6 +123,7 @@ function SubscriptionCard({
   claim,
   viewerIsBoss,
   location,
+  showLocation,
 }: {
   s: SubRow;
   left: number;
@@ -136,6 +142,8 @@ function SubscriptionCard({
   viewerIsBoss: boolean;
   // Поле «Точка» в формах списания и продления (0077).
   location: LocationFieldValue;
+  /** Экран про обе точки: абонемент, проданный на Фукуоке, метим бейджем. */
+  showLocation: boolean;
 }) {
   // Отменённый — продажа не состоялась (п.13). Проверяем первым: у него могли
   // и минуты кончиться, и срок выйти, но человеку важно одно — он отменён.
@@ -184,6 +192,9 @@ function SubscriptionCard({
           <div className="flex items-baseline justify-between gap-2 lg:contents">
             <p className="min-w-0 truncate font-bold">
               {s.clients?.name ?? "Без клиента"}
+              {showLocation && s.location === "phuquoc" && (
+                <PhuQuocBadge className="ml-2 align-middle" />
+              )}
             </p>
             <span
               className={`shrink-0 font-bold lg:whitespace-nowrap lg:text-right ${statusLabel.cls}`}
@@ -572,7 +583,7 @@ export async function SubscriptionsScreen({
   let subsQuery = supabase
     .from("subscriptions")
     .select(
-      "id, total_minutes, price, sold_at, expires_at, status, paid_at, clients(name), seller:users!sold_by(name)",
+      "id, total_minutes, price, sold_at, expires_at, status, paid_at, location, clients(name), seller:users!sold_by(name)",
     )
     .order("sold_at", { ascending: false })
     .limit(100);
@@ -634,7 +645,15 @@ export async function SubscriptionsScreen({
 
   const viewer = await getActiveAppUser();
   const viewerIsBoss = viewer ? isAdminLike(viewer.role) : false;
-  const locationField = locationFieldProps(viewer ?? { role: "admin", location: null });
+  const view = await viewLocation(viewer);
+  const viewerAsStaff = viewer ?? { role: "admin" as const, location: null };
+  // Списание и продление в карточках идут в точку, которую смотрят. Продажа,
+  // открытая из заявки, в точку заявки: там клиент и записался.
+  const locationField = locationFieldProps(viewerAsStaff, view);
+  const sellLocationField = locationFieldProps(
+    viewerAsStaff,
+    view ? (bookingPrefill?.location ?? view) : null,
+  );
 
   // По алфавиту — см. комментарий в admin/members: загрузчик отдаёт по id.
   const memberIds = new Set(
@@ -813,7 +832,7 @@ export async function SubscriptionsScreen({
               paymentMethods={paymentMethods}
               prefill={bookingPrefill}
               canSetPrice={viewerIsBoss}
-              location={locationField}
+              location={sellLocationField}
             />
           </div>
         </details>
@@ -858,6 +877,7 @@ export async function SubscriptionsScreen({
             claim={claimBySub.get(s.id)}
             viewerIsBoss={viewerIsBoss}
             location={locationField}
+            showLocation={!view}
           />
         ))}
       </div>

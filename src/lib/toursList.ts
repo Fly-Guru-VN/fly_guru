@@ -2,6 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import type { StatsRange } from "@/lib/stats";
 import { failIfReadError } from "@/lib/dbError";
 import { TOUR_CATEGORY } from "@/lib/tours";
+import type { SchoolLocation } from "@/lib/locations";
 
 // Список туров (экскурсии, сафари) за период — для вкладки «Экскурсии и
 // сафари» в админке и у инструктора. Туры — это сессии с услугой категории
@@ -20,6 +21,7 @@ export interface TourRow {
   payment_method_id: string | null;
   paid_on: string | null;
   note: string | null;
+  location: SchoolLocation;
   created_at: string;
   clients: { name: string; phone: string | null } | null;
   services: { name: string; code: string | null; category: string } | null;
@@ -29,12 +31,13 @@ export interface TourRow {
 }
 
 const COLS =
-  "id, date, amount, people, service_id, instructor_id, payment_method_id, paid_on, note, created_at, clients(name, phone), services!inner(name, code, category), instructor:users!instructor_id(name), payment:payment_methods(name)";
+  "id, date, amount, people, service_id, instructor_id, payment_method_id, paid_on, note, location, created_at, clients(name, phone), services!inner(name, code, category), instructor:users!instructor_id(name), payment:payment_methods(name)";
 
 export async function loadTours(
   supabase: Supabase,
   range: StatsRange,
   instructorId?: string,
+  location: SchoolLocation | null = null,
 ): Promise<TourRow[]> {
   let query = supabase
     .from("sessions")
@@ -45,6 +48,7 @@ export async function loadTours(
     .order("date", { ascending: false })
     .order("created_at", { ascending: false });
   if (instructorId) query = query.eq("instructor_id", instructorId);
+  if (location) query = query.eq("location", location);
   const { data, error } = await query;
   failIfReadError(error, "не удалось прочитать экскурсии и сафари");
   const rows = (data ?? []) as unknown as Omit<TourRow, "participants">[];

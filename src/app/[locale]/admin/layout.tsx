@@ -6,6 +6,8 @@ import { vnd } from "@/lib/stats";
 import { getFinance } from "@/lib/finance";
 import { BookingsBadgeRefresh } from "@/components/BookingsBadgeRefresh";
 import { ToastHost } from "@/components/cabinet/Toast";
+import { viewLocation } from "@/lib/viewLocation";
+import { LocationSwitch } from "./LocationSwitch";
 import { Sidebar } from "./Sidebar";
 
 export const metadata: Metadata = {
@@ -33,12 +35,18 @@ export default async function AdminLayout({
   // (решение David), и карточка показывала бы вечный ноль.
   const supabase = await createClient();
   const month = vnCurrentMonth();
+  // Точка, выбранная переключателем: красный счётчик новых заявок считает
+  // только её, как и сама лента. Деньги в карточке пока по обеим точкам
+  // (разделение денег по точкам отдельным этапом).
+  const location = await viewLocation(user);
+  let freshQuery = supabase
+    .from("bookings")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "new");
+  if (location) freshQuery = freshQuery.eq("location", location);
   const [money, freshRes] = await Promise.all([
     getFinance(supabase, month).then((fin) => fin.cashLeft),
-    supabase
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "new"),
+    freshQuery,
   ]);
 
   const freshCount = freshRes.count ?? 0;
@@ -69,6 +77,7 @@ export default async function AdminLayout({
           freshCount={freshCount}
         />
         <main className="scroll-soft mt-4 min-w-0 md:mt-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:py-6">
+          <LocationSwitch current={location} />
           {children}
         </main>
       </div>

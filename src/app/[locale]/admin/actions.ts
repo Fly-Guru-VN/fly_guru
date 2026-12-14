@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { LOCATION_COOKIE } from "@/lib/viewLocation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -2816,6 +2818,25 @@ export async function setHiredAtAction(formData: FormData) {
 
 // Точка сотрудника (0077, квест crm-two-locations). Пусто = обе точки: так
 // у СММ и у админа. Инструктор и механик с точкой видят и записывают только её.
+// Переключатель «Все / Нячанг / Фукуок» в шапке админки (этап 3 квеста
+// crm-two-locations). Выбор хранится в cookie браузера; пустое значение =
+// «Все». Next сам перерисует открытую страницу после записи cookie.
+export async function setAdminLocationAction(location: string) {
+  await requireAdmin();
+  const store = await cookies();
+  if (isSchoolLocation(location)) {
+    store.set(LOCATION_COOKIE, location, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  } else {
+    store.delete(LOCATION_COOKIE);
+  }
+}
+
 export async function setStaffLocationAction(formData: FormData) {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");

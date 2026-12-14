@@ -3,6 +3,7 @@
 // который сам вернёт человека в ленту ЕГО кабинета.
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
 import { vnToday } from "@/lib/dates";
 import { getActiveDict, getChannelNames, embeddedName } from "@/lib/dictionaries";
 import { RecordClientForm, type RecordPrefill } from "./RecordClientForm";
@@ -42,6 +43,7 @@ export async function RecordScreen({
   const { booking: bookingId } = await searchParams;
   const supabase = await createClient();
   const admin = await getAppUser();
+  const view = await viewLocation(admin);
   const [paymentMethods, channels] = await Promise.all([
     getActiveDict(supabase, "payment_methods"),
     getChannelNames(supabase),
@@ -149,7 +151,12 @@ export async function RecordScreen({
           paymentMethods={paymentMethods}
           channels={channels}
           prefill={prefill}
-          location={locationFieldProps(admin ?? { role: "admin", location: null })}
+          location={locationFieldProps(
+            admin ?? { role: "admin", location: null },
+            // Режим одной точки: запись идёт в неё, а открытая из заявки в
+            // точку заявки (там клиент и записался).
+            view ? (prefill?.location ?? view) : null,
+          )}
         />
       </div>
     </div>

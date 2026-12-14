@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
 import { locationFieldProps } from "@/lib/locations";
+import { viewLocation } from "@/lib/viewLocation";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import { vnCurrentMonth, vnPeriod, vnShiftDays, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getActiveDict, getChannelNames } from "@/lib/dictionaries";
@@ -40,18 +42,23 @@ function TourCard({
   staff,
   paymentMethods,
   driverPay,
+  showLocation,
 }: {
   t: TourRow;
   staff: { id: string; name: string }[];
   paymentMethods: { id: string; name: string }[];
   driverPay: number | null; // null — вёз начальник, сотрудникам ничего
+  showLocation: boolean; // экран про обе точки: тур Фукуока метим бейджем
 }) {
   const names = [t.clients?.name ?? "Без клиента", ...t.participants.map((p) => p.name)];
   return (
     <details className="group rounded-2xl border border-line bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-bold">{names.join(", ")}</p>
+          <p className="flex items-center gap-2">
+            <span className="min-w-0 truncate font-bold">{names.join(", ")}</span>
+            {showLocation && t.location === "phuquoc" && <PhuQuocBadge />}
+          </p>
           <p className="truncate text-xs text-muted">
             {[t.date, t.services?.name, t.instructor?.name].filter(Boolean).join(" · ")}
           </p>
@@ -226,9 +233,10 @@ export default async function AdminToursPage({
 
   const supabase = await createClient();
   const admin = await getAppUser();
+  const location = await viewLocation(admin);
   const [tours, servicesRes, staffRes, hidden, crew, paymentMethods, channels] =
     await Promise.all([
-      loadTours(supabase, range),
+      loadTours(supabase, range, undefined, location),
       supabase
         .from("services")
         .select("id, name, price, code, category")
@@ -276,7 +284,7 @@ export default async function AdminToursPage({
             defaultInstructorId={admin?.id ?? staff[0]?.id ?? ""}
             paymentMethods={paymentMethods}
             channels={channels}
-            location={locationFieldProps(admin ?? { role: "admin", location: null })}
+            location={locationFieldProps(admin ?? { role: "admin", location: null }, location)}
           />
         </div>
       </details>
@@ -327,6 +335,7 @@ export default async function AdminToursPage({
             staff={staff}
             paymentMethods={paymentMethods}
             driverPay={payOf(t)}
+            showLocation={!location}
           />
         ))}
       </div>
