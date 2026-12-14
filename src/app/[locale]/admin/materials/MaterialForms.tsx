@@ -7,12 +7,10 @@ import {
   BOOK_TARGET,
   DEFAULT_BOOK_SERVICE,
   LINK_PAGES,
-  LOCATION_LABELS,
-  locationOfTag,
   parseLinkTarget,
   tagSuffix,
-  type SchoolLocation,
 } from "@/lib/materialLinks";
+import { LOCATION_LABELS, locationOfTag, type SchoolLocation } from "@/lib/locations";
 
 // Формы каналов: клиентские компоненты ради ошибок валидации без перезагрузки
 // (useActionState) — метка может оказаться занятой или с недопустимыми знаками.

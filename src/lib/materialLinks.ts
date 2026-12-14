@@ -8,7 +8,8 @@
 // Модуль общий для сервера (короткие ссылки, действия) и формы канала в
 // браузере, поэтому импортирует только такой же чистый lib/channels.
 
-import { isPhuQuocSrc, PHUQUOC_TAG_PREFIX as PHUQUOC_PREFIX } from "./channels";
+import { PHUQUOC_TAG_PREFIX as PHUQUOC_PREFIX } from "./channels";
+import type { SchoolLocation } from "./locations";
 
 // Страницы сайта, на которые можно вести канал. Путь без префикса языка: язык
 // добавляет адрес, по которому пришёл гость.
@@ -87,23 +88,11 @@ export function linkTargetLabel(
 }
 
 // ── Точка школы ──────────────────────────────────────────────────────────────
-// Отдельно точку не храним: она зашита в метку префиксом phuquoc (см.
-// isPhuQuocSrc в lib/channels). По этому же префиксу CRM ставит бейдж заявке,
-// так что точка канала и точка заявки разойтись не могут.
-
-export type SchoolLocation = "nhatrang" | "phuquoc";
-
-export const LOCATION_LABELS: Record<SchoolLocation, string> = {
-  nhatrang: "Нячанг",
-  phuquoc: "Фукуок",
-};
+// Точка канала зашита в метку префиксом phuquoc (см. locationOfTag в
+// lib/locations). По этому же правилу 0077 перенесла в Фукуок старые заявки.
 
 // Метка целиком: латиница, цифры, дефис и подчёркивание, 2-30 символов.
 const MATERIAL_TAG_RE = /^[a-z0-9_-]{2,30}$/;
-
-export function locationOfTag(tag: string): SchoolLocation {
-  return isPhuQuocSrc(tag) ? "phuquoc" : "nhatrang";
-}
 
 // То, что видно в поле метки: у Фукуока без «phuquoc-», его форма рисует сама.
 export function tagSuffix(tag: string): string {

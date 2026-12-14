@@ -12,12 +12,8 @@ import {
 } from "./MaterialForms";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { BONUS_SERVICE_CODE } from "@/lib/referralTerms";
-import {
-  LOCATION_LABELS,
-  linkTargetLabel,
-  locationOfTag,
-  type SchoolLocation,
-} from "@/lib/materialLinks";
+import { linkTargetLabel } from "@/lib/materialLinks";
+import { LOCATION_LABELS, locationOfTag, type SchoolLocation } from "@/lib/locations";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PageNote } from "@/components/cabinet/PageNote";
 

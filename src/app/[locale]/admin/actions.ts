@@ -31,10 +31,9 @@ import {
   BOOK_TARGET,
   bookTarget,
   composeMaterialTag,
-  locationOfTag,
   parseLinkTarget,
-  type SchoolLocation,
 } from "@/lib/materialLinks";
+import { locationOfTag, type SchoolLocation } from "@/lib/locations";
 import { DICT_LABEL, type DictTable } from "@/lib/dictionaries";
 import type { EquipmentKind } from "@/lib/equipment";
 import { parseVnd } from "@/lib/money";

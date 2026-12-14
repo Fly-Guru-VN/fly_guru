@@ -4,7 +4,6 @@ import {
   bookTarget,
   composeMaterialTag,
   linkTargetLabel,
-  locationOfTag,
   parseLinkTarget,
   resolveLinkTarget,
   tagSuffix,
@@ -54,9 +53,7 @@ test("метки Нячанга не могут начинаться с phuquoc"
   assert.ok("error" in composeMaterialTag("nhatrang", "with space"));
 });
 
-test("точку канала видно по метке", () => {
-  assert.equal(locationOfTag("phuquoc-banner"), "phuquoc");
-  assert.equal(locationOfTag("instagram"), "nhatrang");
+test("в поле метки Фукуока не видно phuquoc-", () => {
   assert.equal(tagSuffix("phuquoc-banner"), "banner");
   assert.equal(tagSuffix("instagram"), "instagram");
 });
