@@ -24,6 +24,13 @@ import { MemberLinkBar } from "@/components/cabinet/MemberLinkBar";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { failIfReadError } from "@/lib/dbError";
+import { getAppUser } from "@/lib/auth";
+import {
+  LOCATION_LABELS,
+  SCHOOL_LOCATIONS,
+  locationFieldProps,
+  type SchoolLocation,
+} from "@/lib/locations";
 
 // Лента «Актуальные заявки»: полный цикл new → contacted → confirmed →
 // done/cancelled/archived. «Ожидает оплату» — не отдельный статус, а
@@ -49,6 +56,7 @@ interface BookingRow {
   pinned: boolean;
   ref_code: string | null;
   src: string | null;
+  location: SchoolLocation;
   city: string | null;
   locale: string | null;
   utm: Record<string, string> | null;
@@ -374,6 +382,23 @@ function BookingCard({
               бейдж «Перенесена» (бывшая форма «Перенести на»). */}
           <input type="hidden" name="prevDate" value={b.preferred_date ?? ""} />
 
+          {/* Точка (0077): гость ошибся или катание перенесли. Занятие или
+              абонемент, которыми закрыта заявка, переезжают вместе с ней. */}
+          <label className="mb-2 block text-xs text-muted">
+            Точка
+            <select
+              name="location"
+              defaultValue={b.location}
+              className={`mt-1 ${inputClass}`}
+            >
+              {SCHOOL_LOCATIONS.map((loc) => (
+                <option key={loc} value={loc}>
+                  {LOCATION_LABELS[loc]}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <div className="grid grid-cols-2 items-end gap-2">
             {/* min-w-0: иначе нативный датапикер не даёт ячейке ужаться и
                 выталкивает соседнее поле за экран (см. NATIVE_PICKER). */}
@@ -595,6 +620,8 @@ export async function BookingsScreen({
   const { status: filter = "" } = await searchParams;
   const supabase = await createClient();
   const today = vnToday();
+  const user = await getAppUser();
+  const locationField = locationFieldProps(user ?? { role: "admin", location: null });
   const [paymentMethods, channels, materialsRes] = await Promise.all([
     getActiveDict(supabase, "payment_methods"),
     getChannelNames(supabase),
@@ -627,7 +654,7 @@ export async function BookingsScreen({
   const res = await supabase
     .from("bookings")
     .select(
-      "id, booking_no, client_name, phone, telegram_username, preferred_date, scheduled_time, age, weight, status, pinned, ref_code, src, city, locale, utm, internal_note, client_id, rescheduled_at, created_at, payment_method_id, paid, paid_on, subscription_id, services(name, category), accepted:users!accepted_by(name), payment:payment_methods(name), session:sessions!session_id(id, date, amount, services(name), instructor:users!instructor_id(name))",
+      "id, booking_no, client_name, phone, telegram_username, preferred_date, scheduled_time, age, weight, status, pinned, ref_code, src, location, city, locale, utm, internal_note, client_id, rescheduled_at, created_at, payment_method_id, paid, paid_on, subscription_id, services(name, category), accepted:users!accepted_by(name), payment:payment_methods(name), session:sessions!session_id(id, date, amount, services(name), instructor:users!instructor_id(name))",
     )
     .order("created_at", { ascending: false })
     .limit(200);
@@ -770,6 +797,7 @@ export async function BookingsScreen({
           today={today}
           paymentMethods={paymentMethods}
           channels={channels}
+          location={locationField}
         />
       </div>
 

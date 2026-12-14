@@ -34,6 +34,7 @@ async function loadStaff(
     phone: m.phone,
     sickLeaves: m.sickLeaves ?? [],
     noSubsShareFrom: m.noSubsShareFrom ?? null,
+    location: m.location,
   }));
 }
 
@@ -137,6 +138,7 @@ export default async function AdminSettingsPage() {
             hint="По одной на строку — «Доска №1», «Fanatic 5.8»…"
             placeholder="Доска №1"
             items={equipment}
+            staffLocation={user.location}
           />
           <EquipmentManager
             kind="wing"
@@ -144,6 +146,7 @@ export default async function AdminSettingsPage() {
             hint="По одному на строку — «Крыло 4.0», «Duotone Unit 5»…"
             placeholder="Крыло 4.0"
             items={equipment}
+            staffLocation={user.location}
           />
         </div>
       </div>

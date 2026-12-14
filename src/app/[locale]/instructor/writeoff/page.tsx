@@ -1,5 +1,7 @@
 import { Link } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { phoneDigits } from "@/lib/phone";
 import { minutesLeft, loadPaymentClaims } from "@/lib/subscriptions";
 import { loadAllClients } from "@/lib/clients";
@@ -34,6 +36,8 @@ export default async function WriteOffPage({
 }) {
   const { q, client: clientId } = await searchParams;
   const supabase = await createClient();
+  const user = await getAppUser();
+  const locationField = locationFieldProps(user ?? { role: "instructor", location: null });
 
   // ── Выбранный клиент: показываем остаток и форму списания ──
   if (clientId) {
@@ -110,7 +114,12 @@ export default async function WriteOffPage({
               </div>
             )}
             <div className="mt-6">
-              <WriteOffForm clientId={client.id} clientName={client.name} left={left} />
+              <WriteOffForm
+                clientId={client.id}
+                clientName={client.name}
+                left={left}
+                location={locationField}
+              />
             </div>
             {/* Продление за доплату (0062): только пока абонемент действует —
                 сгоревший и откатанный сюда не попадают (ищем status = active). */}
@@ -126,6 +135,7 @@ export default async function WriteOffPage({
                     clientId={client.id}
                     clientName={client.name}
                     paymentMethods={paymentMethods}
+                    location={locationField}
                   />
                 </div>
               </div>

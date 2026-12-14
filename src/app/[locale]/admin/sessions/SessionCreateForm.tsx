@@ -5,6 +5,8 @@ import { createSessionAction } from "../actions";
 import { vnd } from "@/lib/stats";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue } from "@/lib/locations";
 
 // Форма «создать сессию задним числом». Клиентский компонент ради двух вещей:
 // показать ошибку валидации без перезагрузки (useActionState) и подсказать
@@ -30,12 +32,14 @@ export function SessionCreateForm({
   staff,
   today,
   paymentMethods,
+  location,
 }: {
   clients: ClientOption[];
   services: ServiceOption[];
   staff: Option[];
   today: string;
   paymentMethods: Option[];
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(createSessionAction, {
     error: null,
@@ -47,6 +51,7 @@ export function SessionCreateForm({
 
   return (
     <form action={formAction} className="space-y-3">
+      <LocationField {...location} />
       {/* items-end + min-w-0: подпись «Дата (можно прошлую)» на телефоне
           переносится, а нативный датапикер распирает свою колонку. */}
       <div className="grid grid-cols-2 items-end gap-2">

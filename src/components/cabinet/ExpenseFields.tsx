@@ -4,6 +4,8 @@ import { useActionState } from "react";
 import type { DictItem } from "@/lib/dictionaries";
 import type { ActionState } from "@/app/[locale]/instructor/actions";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue } from "@/lib/locations";
 
 // Форма ручного расхода. Одна на два кабинета (пак A): админ вносит траты
 // школы, инструктор — свои. Отличается только экшен, поэтому он приходит
@@ -27,16 +29,24 @@ export function ExpenseFields({
   today,
   categories,
   submitLabel = "Добавить расход",
+  location,
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   today: string;
   categories: DictItem[];
   submitLabel?: string;
+  // Точка, где потратили (0077): у сотрудника с точкой поле скрыто.
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(action, { error: null });
 
   return (
     <form action={formAction}>
+      {!location.staffLocation && (
+        <div className="mb-2">
+          <LocationField {...location} />
+        </div>
+      )}
       {/* Дата (компактная, как в статистике) и Сумма (прежней ширины) стоят
           рядом, выровнены влево как остальные поля панели, одной высоты. Без
           w-full, иначе нативный датапикер растягивается и налезает на сумму. */}

@@ -12,6 +12,8 @@ import {
   type PaymentMethodOption,
 } from "@/components/cabinet/PaymentMethodField";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue } from "@/lib/locations";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
@@ -23,10 +25,13 @@ export function ExtendForm({
   clientId,
   clientName,
   paymentMethods,
+  location,
 }: {
   clientId: string;
   clientName: string;
   paymentMethods: PaymentMethodOption[];
+  /** Где продали продление (0077). */
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     extendSubscriptionAction,
@@ -45,6 +50,7 @@ export function ExtendForm({
       className="space-y-4"
     >
       <input type="hidden" name="clientId" value={clientId} />
+      <LocationField {...location} />
       <input type="hidden" name="clientName" value={clientName} />
       <PaymentMethodField methods={paymentMethods} className={inputClass} />
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}

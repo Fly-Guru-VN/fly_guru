@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 import { sellSubscriptionAction, type ActionState } from "../actions";
 import { PaymentMethodField } from "@/components/cabinet/PaymentMethodField";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue, SchoolLocation } from "@/lib/locations";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { recordDateBounds } from "@/lib/recordDate";
 import {
@@ -44,6 +46,7 @@ export interface SubscriptionPrefill {
   telegram: string | null;
   paymentMethodId?: string | null; // способ оплаты, выбранный админом в заявке
   paymentMethodName?: string | null;
+  location?: SchoolLocation; // точка заявки (0077)
 }
 
 export function SubscriptionForm({
@@ -52,6 +55,7 @@ export function SubscriptionForm({
   today,
   defaultPrice,
   canSetPrice,
+  location,
 }: {
   prefill?: SubscriptionPrefill;
   paymentMethods: { id: string; name: string }[];
@@ -59,6 +63,8 @@ export function SubscriptionForm({
   defaultPrice: number | null; // цена из прайса — подсказка в поле цены
   /** Свою цену ставят только начальник и David; инструктору — всегда по прайсу. */
   canSetPrice: boolean;
+  /** Точка продажи (0077): у инструктора своя, поле скрыто. */
+  location: LocationFieldValue;
 }) {
   const bounds = recordDateBounds(today);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -74,6 +80,10 @@ export function SubscriptionForm({
 
   return (
     <form action={formAction} className="space-y-4">
+      <LocationField
+        staffLocation={location.staffLocation}
+        defaultValue={prefill?.location ?? location.defaultValue}
+      />
       {prefill && (
         <>
           <input type="hidden" name="bookingId" value={prefill.bookingId} />

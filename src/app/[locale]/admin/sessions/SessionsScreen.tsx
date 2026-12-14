@@ -8,6 +8,13 @@ import { vnd } from "@/lib/stats";
 import { deleteSessionAction, updateSessionAction } from "../actions";
 import { ConfirmSubmit } from "../ConfirmSubmit";
 import { SaveForm } from "../SaveForm";
+import { getAppUser } from "@/lib/auth";
+import {
+  LOCATION_LABELS,
+  SCHOOL_LOCATIONS,
+  locationFieldProps,
+  type SchoolLocation,
+} from "@/lib/locations";
 import { getActiveDict } from "@/lib/dictionaries";
 import { SessionCreateForm } from "./SessionCreateForm";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
@@ -33,6 +40,7 @@ interface SessionRow {
   paid_on?: string | null; // день оплаты, если платили не в день занятия (0042)
   channel: string | null;
   note: string | null;
+  location: SchoolLocation;
   created_at: string;
   clients: { name: string } | null;
   services: { name: string } | null;
@@ -52,7 +60,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Колонки карточки. paid_on приехала в 0042 и в базе есть — отдельного чтения
 // «без неё» больше нет: оно прятало дату оплаты у всех занятий разом.
 const SESSION_COLS =
-  "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, created_at, clients(name), services(name), instructor:users!instructor_id(name), payment:payment_methods(name)";
+  "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, location, created_at, clients(name), services(name), instructor:users!instructor_id(name), payment:payment_methods(name)";
 
 function SessionCard({
   s,
@@ -127,6 +135,18 @@ function SessionCard({
 
       <SaveForm action={updateSessionAction} className="border-t border-line/70 p-4 pt-3">
         <input type="hidden" name="id" value={s.id} />
+        {/* Точка (0077): деньги занятия считаются в ней. Заявки, закрытые
+            этим занятием, переезжают вместе с ним. */}
+        <label className="mb-2 block text-xs text-muted">
+          Точка
+          <select name="location" defaultValue={s.location} className={`mt-1 ${inputClass}`}>
+            {SCHOOL_LOCATIONS.map((loc) => (
+              <option key={loc} value={loc}>
+                {LOCATION_LABELS[loc]}
+              </option>
+            ))}
+          </select>
+        </label>
         {/* min-w-0 + items-end: нативный датапикер распирал свою колонку и
             наезжал на «Инструктора» (см. NATIVE_PICKER). */}
         <div className="grid grid-cols-2 items-end gap-2">
@@ -289,6 +309,7 @@ export async function SessionsScreen({
   const range = vnPeriod(fromDay, toInclusive);
 
   const supabase = await createClient();
+  const user = await getAppUser();
   const paymentMethods = await getActiveDict(supabase, "payment_methods");
   // Период здесь по дате ЗАНЯТИЯ, а не по денежной (0042): это список работы —
   // что откатали, то и правим. Деньги по месяцам смотрят в «Статистике».
@@ -360,6 +381,7 @@ export async function SessionsScreen({
             staff={staff}
             today={today}
             paymentMethods={paymentMethods}
+            location={locationFieldProps(user ?? { role: "admin", location: null })}
           />
         </div>
       </details>

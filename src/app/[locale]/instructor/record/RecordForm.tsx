@@ -11,6 +11,8 @@ import { ChannelField } from "@/components/cabinet/ChannelField";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { recordDateBounds } from "@/lib/recordDate";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue, SchoolLocation } from "@/lib/locations";
 import { TourFields } from "@/components/cabinet/TourFields";
 import { isTour } from "@/lib/tours";
 
@@ -19,6 +21,7 @@ const inputClass =
 
 export interface RecordPrefill {
   bookingId?: string;
+  location?: SchoolLocation; // точка заявки (0077)
   name?: string;
   phone?: string;
   serviceId?: string;
@@ -52,6 +55,8 @@ interface RecordFormProps {
   paymentMethods: { id: string; name: string }[];
   channels: string[]; // справочник каналов записи (0041)
   prefill?: RecordPrefill;
+  // Поле «Точка» (0077): у инструктора скрыто, админ в его кабинете выбирает.
+  location: LocationFieldValue;
 }
 
 export function RecordForm({
@@ -60,6 +65,7 @@ export function RecordForm({
   paymentMethods,
   channels,
   prefill,
+  location,
 }: RecordFormProps) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     recordClientAction,
@@ -94,6 +100,10 @@ export function RecordForm({
       {prefill?.bookingId && (
         <input type="hidden" name="bookingId" value={prefill.bookingId} />
       )}
+      <LocationField
+        staffLocation={location.staffLocation}
+        defaultValue={prefill?.location ?? location.defaultValue}
+      />
 
       {prefill?.refCode &&
         (prefill.refIsAgent ? (

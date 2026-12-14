@@ -2,6 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { StatsRange } from "@/lib/stats";
 import { failIfReadError } from "@/lib/dbError";
+import type { SchoolLocation } from "@/lib/locations";
 
 // Продление абонемента за доплату (0062, решения David от 22.09.2026).
 //
@@ -69,6 +70,8 @@ export async function extendSubscription(
     subscriptionId: string;
     paymentMethodId: string;
     actorId: string;
+    // Точка, где продали продление: к ней относятся его деньги (0077).
+    location: SchoolLocation;
   },
 ): Promise<{ expiresAt: string; error: null } | { error: string }> {
   const { data, error } = await admin.rpc("extend_subscription", {
@@ -76,6 +79,7 @@ export async function extendSubscription(
     p_price: EXTENSION_PRICE,
     p_payment_method_id: input.paymentMethodId,
     p_actor_id: input.actorId,
+    p_location: input.location,
   });
   if (error) return { error: `Не удалось продлить: ${error.message}` };
   if (typeof data !== "string") {

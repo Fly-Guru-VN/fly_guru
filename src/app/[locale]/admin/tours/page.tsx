@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { vnCurrentMonth, vnPeriod, vnShiftDays, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getActiveDict, getChannelNames } from "@/lib/dictionaries";
@@ -275,6 +276,7 @@ export default async function AdminToursPage({
             defaultInstructorId={admin?.id ?? staff[0]?.id ?? ""}
             paymentMethods={paymentMethods}
             channels={channels}
+            location={locationFieldProps(admin ?? { role: "admin", location: null })}
           />
         </div>
       </details>

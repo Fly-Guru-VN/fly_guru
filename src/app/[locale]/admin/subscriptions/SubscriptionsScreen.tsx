@@ -1,5 +1,6 @@
 // Экран «Абонементы» — общий для админа и СММщика (кабинет /smm).
 import Link from "next/link";
+import { locationFieldProps, type LocationFieldValue } from "@/lib/locations";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agentSubscriptionNote } from "@/lib/agentReward";
@@ -116,6 +117,7 @@ function SubscriptionCard({
   paymentMethods,
   claim,
   viewerIsBoss,
+  location,
 }: {
   s: SubRow;
   left: number;
@@ -132,6 +134,8 @@ function SubscriptionCard({
   claim?: ClaimInfo;
   // Смотрит босс (админ, dev) — ему можно править цену абонемента.
   viewerIsBoss: boolean;
+  // Поле «Точка» в формах списания и продления (0077).
+  location: LocationFieldValue;
 }) {
   // Отменённый — продажа не состоялась (п.13). Проверяем первым: у него могли
   // и минуты кончиться, и срок выйти, но человеку важно одно — он отменён.
@@ -356,6 +360,7 @@ function SubscriptionCard({
                 subscriptionId={s.id}
                 staff={staff}
                 today={today}
+                location={location}
               />
             </Panel>
           )}
@@ -390,6 +395,7 @@ function SubscriptionCard({
                   <ExtendSubscriptionForm
                     subscriptionId={s.id}
                     paymentMethods={paymentMethods}
+                    location={location}
                   />
                 </>
               ) : (
@@ -540,7 +546,7 @@ export async function SubscriptionsScreen({
     const { data: b } = await supabase
       .from("bookings")
       .select(
-        "id, status, client_name, phone, telegram_username, client_id, ref_code, payment_method_id, payment:payment_methods(name)",
+        "id, status, client_name, phone, telegram_username, client_id, ref_code, payment_method_id, location, payment:payment_methods(name)",
       )
       .eq("id", bookingId)
       .maybeSingle();
@@ -559,6 +565,7 @@ export async function SubscriptionsScreen({
         // Способ оплаты уже выбран в карточке заявки — подставляем.
         paymentMethodId: b.payment_method_id,
         paymentMethodName: embeddedName(b.payment),
+        location: b.location,
       };
     }
   }
@@ -627,6 +634,7 @@ export async function SubscriptionsScreen({
 
   const viewer = await getActiveAppUser();
   const viewerIsBoss = viewer ? isAdminLike(viewer.role) : false;
+  const locationField = locationFieldProps(viewer ?? { role: "admin", location: null });
 
   // По алфавиту — см. комментарий в admin/members: загрузчик отдаёт по id.
   const memberIds = new Set(
@@ -805,6 +813,7 @@ export async function SubscriptionsScreen({
               paymentMethods={paymentMethods}
               prefill={bookingPrefill}
               canSetPrice={viewerIsBoss}
+              location={locationField}
             />
           </div>
         </details>
@@ -848,6 +857,7 @@ export async function SubscriptionsScreen({
             paymentMethods={paymentMethods}
             claim={claimBySub.get(s.id)}
             viewerIsBoss={viewerIsBoss}
+            location={locationField}
           />
         ))}
       </div>

@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 import { writeOffAction, type ActionState } from "../actions";
 import { RIDERS_MAX } from "@/lib/riders";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue } from "@/lib/locations";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
@@ -12,10 +14,13 @@ export function WriteOffForm({
   clientId,
   clientName,
   left,
+  location,
 }: {
   clientId: string;
   clientName: string;
   left: number;
+  /** Где катались (0077): у инструктора своя точка, поле скрыто. */
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     writeOffAction,
@@ -37,6 +42,7 @@ export function WriteOffForm({
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="clientName" value={clientName} />
+      <LocationField {...location} />
 
       <div>
         <label htmlFor="minutes" className="mb-1 block text-sm font-medium">

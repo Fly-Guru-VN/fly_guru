@@ -6,6 +6,8 @@ import { ChannelField } from "@/components/cabinet/ChannelField";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { Spinner } from "@/components/Spinner";
 import { PaidFields } from "./PaidFields";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue } from "@/lib/locations";
 
 // Форма «Новая заявка»: клиент позвонил / написал / пришёл ногами. Заявку с
 // сайта создаёт публичная форма, а этот поток раньше в CRM не попадал вообще.
@@ -29,11 +31,14 @@ export function BookingCreateForm({
   today,
   paymentMethods,
   channels,
+  location,
 }: {
   services: ServiceOption[];
   today: string;
   paymentMethods: { id: string; name: string }[];
   channels: string[];
+  // Поле «Точка» (0077): у механика скрыто, у админа и СММ выбор.
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(createBookingAction, {
     error: null,
@@ -75,6 +80,8 @@ export function BookingCreateForm({
           Свернуть
         </button>
       </div>
+
+      <LocationField {...location} />
 
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs text-muted">

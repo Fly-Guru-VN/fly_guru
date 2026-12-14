@@ -10,6 +10,7 @@ import { firstBasicTrainingByPhone, asAgentPlan } from "@/lib/agentReward";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { hiddenStaffIds, loadSessionStaff } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
+import { locationFieldProps, type SchoolLocation } from "@/lib/locations";
 
 // «Записать клиента» из кабинета админа: провести занятие на выбранного
 // инструктора (по умолчанию — сам админ, он же записывает и иногда сам катает).
@@ -30,6 +31,7 @@ interface BookingPrefillRow {
   src: string | null;
   payment: unknown;
   paid_on: string | null;
+  location: SchoolLocation;
 }
 
 export async function RecordScreen({
@@ -76,7 +78,7 @@ export async function RecordScreen({
     const bookingRes = await supabase
       .from("bookings")
       .select(
-        "id, client_name, phone, service_id, ref_code, preferred_date, telegram_username, payment_method_id, city, src, paid_on, payment:payment_methods(name)",
+        "id, client_name, phone, service_id, ref_code, preferred_date, telegram_username, payment_method_id, city, src, paid_on, location, payment:payment_methods(name)",
       )
       .eq("id", bookingId)
       .maybeSingle();
@@ -106,6 +108,7 @@ export async function RecordScreen({
         // Дата оплаты из заявки: гость мог заплатить в прошлом месяце, и чек
         // должен лечь в кассу ТОГО месяца (0042).
         paidOn: booking.paid_on ?? null,
+        location: booking.location,
       };
       // Чей это код и положена ли гостю скидка — та же проверка, что делает
       // расчёт чека: скидку даёт только активный агент и только за первое
@@ -146,6 +149,7 @@ export async function RecordScreen({
           paymentMethods={paymentMethods}
           channels={channels}
           prefill={prefill}
+          location={locationFieldProps(admin ?? { role: "admin", location: null })}
         />
       </div>
     </div>

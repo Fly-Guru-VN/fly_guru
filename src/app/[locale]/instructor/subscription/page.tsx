@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { agentSubscriptionNote } from "@/lib/agentReward";
 import { getActiveDict, embeddedName } from "@/lib/dictionaries";
 import { getActiveAppUser, isAdminLike } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { EnteredBadge } from "@/components/cabinet/EnteredBadge";
 import { PaidBadge } from "@/components/cabinet/PaidBadge";
 import { loadPaymentClaims } from "@/lib/subscriptions";
@@ -28,6 +29,7 @@ export default async function SubscriptionPage({
   const paymentMethods = await getActiveDict(await createClient(), "payment_methods");
   const viewer = await getActiveAppUser();
   const canSetPrice = viewer ? isAdminLike(viewer.role) : false;
+  const locationField = locationFieldProps(viewer ?? { role: "instructor", location: null });
 
   // Пришли из заявки на абонемент («Продать абонемент» в списке записей):
   // тянем контакты клиента, чтобы форма открылась заполненной, а продажа
@@ -40,7 +42,7 @@ export default async function SubscriptionPage({
     const { data: b } = await supabase
       .from("bookings")
       .select(
-        "id, status, client_name, phone, telegram_username, ref_code, payment_method_id, payment:payment_methods(name)",
+        "id, status, client_name, phone, telegram_username, ref_code, payment_method_id, location, payment:payment_methods(name)",
       )
       .eq("id", bookingId)
       .maybeSingle();
@@ -54,6 +56,7 @@ export default async function SubscriptionPage({
         // Способ оплаты уже выбран админом в заявке — подставляем.
         paymentMethodId: b.payment_method_id,
         paymentMethodName: embeddedName(b.payment),
+        location: b.location,
       };
     }
   }
@@ -140,6 +143,7 @@ export default async function SubscriptionPage({
           today={vnToday()}
           defaultPrice={sub.price}
           canSetPrice={canSetPrice}
+          location={locationField}
         />
       </div>
       <p className="mt-4 text-xs text-muted">

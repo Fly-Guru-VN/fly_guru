@@ -5,16 +5,18 @@ import { writeOffSubscription } from "@/lib/subscriptionWriteOff";
 const input = {
   subscriptionId: "sub", minutes: 40, date: "2026-09-05",
   instructorId: "instructor", actorId: "actor", note: "2 райдера",
+  location: "phuquoc" as const,
 };
 type Db = Parameters<typeof writeOffSubscription>[0];
 
-test("списание вызывает только атомарный RPC и возвращает его остаток", async () => {
+test("списание вызывает только атомарный RPC с точкой и возвращает его остаток", async () => {
   const db = {
     async rpc(name: string, params: unknown) {
       assert.equal(name, "write_off_subscription");
       assert.deepEqual(params, {
         p_subscription_id: "sub", p_minutes: 40, p_date: "2026-09-05",
         p_instructor_id: "instructor", p_actor_id: "actor", p_note: "2 райдера",
+        p_location: "phuquoc",
       });
       return { data: [{ left_minutes: 20 }], error: null };
     },

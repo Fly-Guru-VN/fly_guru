@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isSchoolLocation, LOCATION_LABELS, locationOfTag, SCHOOL_LOCATIONS } from "./locations";
+import {
+  isSchoolLocation,
+  LOCATION_LABELS,
+  locationFieldProps,
+  locationOfTag,
+  recordLocation,
+  SCHOOL_LOCATIONS,
+} from "./locations";
 
 test("точка по метке: phuquoc* = Фукуок, остальное и пустое = Нячанг", () => {
   assert.equal(locationOfTag("phuquoc-banner"), "phuquoc");
@@ -22,4 +29,29 @@ test("точка из формы принимается только из спи
 
 test("у каждой точки есть название", () => {
   assert.deepEqual(Object.keys(LOCATION_LABELS).sort(), [...SCHOOL_LOCATIONS].sort());
+});
+
+test("точка записи: у сотрудника с точкой всегда она, без точки только явный выбор", () => {
+  assert.equal(recordLocation("phuquoc", "nhatrang"), "phuquoc", "подмена мимо формы не проходит");
+  assert.equal(recordLocation("nhatrang", null), "nhatrang");
+  assert.equal(recordLocation(null, "phuquoc"), "phuquoc");
+  assert.equal(recordLocation(null, "nhatrang"), "nhatrang");
+  for (const bad of [null, undefined, "", "all", "hanoi"]) {
+    assert.equal(recordLocation(null, bad), null, String(bad));
+  }
+});
+
+test("поле точки: у сотрудника с точкой скрыто, СММ заранее Нячанг, админу пусто", () => {
+  assert.deepEqual(locationFieldProps({ role: "instructor", location: "phuquoc" }), {
+    staffLocation: "phuquoc",
+    defaultValue: null,
+  });
+  assert.deepEqual(locationFieldProps({ role: "smm", location: null }), {
+    staffLocation: null,
+    defaultValue: "nhatrang",
+  });
+  assert.deepEqual(locationFieldProps({ role: "admin", location: null }), {
+    staffLocation: null,
+    defaultValue: null,
+  });
 });

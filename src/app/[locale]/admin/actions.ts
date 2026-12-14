@@ -33,7 +33,13 @@ import {
   composeMaterialTag,
   parseLinkTarget,
 } from "@/lib/materialLinks";
-import { locationOfTag, type SchoolLocation } from "@/lib/locations";
+import {
+  isSchoolLocation,
+  LOCATION_REQUIRED,
+  locationOfTag,
+  recordLocation,
+  type SchoolLocation,
+} from "@/lib/locations";
 import { DICT_LABEL, type DictTable } from "@/lib/dictionaries";
 import type { EquipmentKind } from "@/lib/equipment";
 import { parseVnd } from "@/lib/money";
@@ -263,6 +269,9 @@ export async function createBookingAction(
     return { error: "Дата — в формате ГГГГ-ММ-ДД." };
 
   const serviceId = String(formData.get("serviceId") ?? "");
+  // Механик заводит заявку своей точки; админ и СММ выбирают точку в форме.
+  const location = recordLocation(author.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   // После проверки активной роли: механик и СММ пишут только заданные ниже
   // поля через сервер; прямые INSERT в PostgREST закрыты миграцией 0055.
@@ -272,6 +281,7 @@ export async function createBookingAction(
     phone,
     service_id: serviceId || null,
     preferred_date: preferredDate || null,
+    location,
     // Ручную заявку заводят, когда с клиентом уже договорились, поэтому выбор
     // «Новая / Подтверждена» из формы убран 16.11.2026.
     status: "confirmed",
@@ -311,6 +321,7 @@ export async function confirmBookingAction(formData: FormData) {
   await updateBooking(user, id, {
     ...bookingFields(formData),
     ...rescheduleFields(formData, false),
+    ...(await bookingLocationPatch(user, id, formData)),
     status: "confirmed",
   });
   await notifyInstructors(id).catch(() => {});
@@ -492,6 +503,8 @@ async function openBossShift(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   date: string,
+  // Точка занятия: смена босса там, где он катал (0077).
+  location: SchoolLocation,
 ): Promise<void> {
   // Правило заработало 1 сентября 2026 и назад не смотрит (см. lib/salary →
   // BOSS_DAY_SHARE_FROM). Смена на августовский день ничего не изменила бы в
@@ -527,6 +540,7 @@ async function openBossShift(
         closed_at: at,
         note: "Смена открыта записью клиента",
         created_by: userId,
+        location,
       });
 
   // Не кидаем по той же причине, что и с наградой агента ниже: занятие уже
@@ -558,6 +572,9 @@ export async function createSessionAction(
   if (!serviceId || !instructorId) {
     return { error: "Выберите услугу и инструктора." };
   }
+  // Где прошло занятие: здесь его деньги и смена дня (0077).
+  const location = recordLocation(user.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   // Если запись закрывает заявку (админская «Запись клиента» из ?booking=id) —
   // тянем её реф-код и, если это активный агент, готовим скидку и награду, как
@@ -577,7 +594,7 @@ export async function createSessionAction(
   if (bookingId) {
     const { data: booking } = await supabase
       .from("bookings")
-      .select("status, client_id, payment_method_id, ref_code, services(category)")
+      .select("status, client_id, payment_method_id, location, ref_code, services(category)")
       .eq("id", bookingId)
       .maybeSingle();
     if (!booking) return { error: "Заявка не найдена." };
@@ -585,6 +602,7 @@ export async function createSessionAction(
       status: booking.status as string,
       client_id: (booking.client_id as string | null) ?? null,
       payment_method_id: (booking.payment_method_id as string | null) ?? null,
+      location: booking.location as SchoolLocation,
     };
     // Уже проведённую заявку вторично не оформляем: кнопка «Назад», повторный
     // сабмит или забытая вкладка со старым ?booking=id записывали ВТОРОЕ
@@ -750,6 +768,7 @@ export async function createSessionAction(
     const claim = await claimBooking(supabase, bookingId, {
       client_id: clientId,
       payment_method_id: paymentMethodId,
+      location,
     });
     if (claim.error) return { error: `Не удалось создать сессию: ${claim.error}` };
     if (!claim.claimed) {
@@ -781,6 +800,7 @@ export async function createSessionAction(
     ...(isTourService ? { people } : {}),
     note: String(formData.get("note") ?? "").trim() || null,
     created_by: user.id,
+    location,
   };
   const { data: session, error: insError } = await supabase
     .from("sessions")
@@ -859,7 +879,7 @@ export async function createSessionAction(
     formData.get("autoShift") === "1" &&
     !isTourService
   ) {
-    await openBossShift(supabase, user.id, date);
+    await openBossShift(supabase, user.id, date, location);
   }
   // Заявка уже закрыта захватом выше.
 
@@ -908,6 +928,13 @@ export async function updateSessionAction(formData: FormData) {
     const people = parsePeople(formData.get("people"));
     if (people !== null) patch.people = people;
   }
+  // Точка занятия: вместе с ним переезжают заявки, которые оно закрыло.
+  let location: SchoolLocation | null = null;
+  if (formData.has("location")) {
+    const picked = formData.get("location");
+    if (!isSchoolLocation(picked)) throw new Error(LOCATION_REQUIRED);
+    location = picked;
+  }
 
   const supabase = await officeClient(user);
   const serviceId = String(formData.get("serviceId") ?? "");
@@ -923,7 +950,11 @@ export async function updateSessionAction(formData: FormData) {
       patch.service_id = serviceId;
     }
   }
-  if (Object.keys(patch).length === 0) return;
+  if (location) await moveRecordLocation(supabase, { sessionId: id, subscriptionId: null }, location);
+  if (Object.keys(patch).length === 0) {
+    if (location) revalidatePath("/", "layout");
+    return;
+  }
   const { error } = await supabase.from("sessions").update(patch).eq("id", id);
   failIfError(error, "не удалось сохранить сессию");
   revalidatePath("/", "layout");
@@ -1089,6 +1120,9 @@ export async function adminSellSubscriptionAction(
   const soldDay = String(formData.get("soldDate") ?? "").trim();
   if (!DAY_RE.test(soldDay)) return { error: "Укажите дату продажи." };
   const soldAt = dayToIso(soldDay);
+  // Точка продажи: к ней относятся деньги абонемента, катать можно в обеих.
+  const location = recordLocation(user.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   // Свою цену (скидка, «отдал за 5 млн») ставят только начальник и David —
   // решение от 06.10.2026. У СММщика поля в форме нет, а пришедшее запросом
@@ -1116,7 +1150,7 @@ export async function adminSellSubscriptionAction(
   if (bookingId) {
     const { data: booking } = await supabase
       .from("bookings")
-      .select("status, client_id, payment_method_id, ref_code")
+      .select("status, client_id, payment_method_id, location, ref_code")
       .eq("id", bookingId)
       .maybeSingle();
     if (!booking) return { error: "Заявка не найдена." };
@@ -1130,6 +1164,7 @@ export async function adminSellSubscriptionAction(
       status: booking.status as string,
       client_id: (booking.client_id as string | null) ?? null,
       payment_method_id: (booking.payment_method_id as string | null) ?? null,
+      location: booking.location as SchoolLocation,
     };
     // У заявки один ref_code: агент при совпадении главнее члена клуба.
     agent = await activeAgentByCode(createAdminClient(), booking.ref_code as string | null);
@@ -1189,6 +1224,7 @@ export async function adminSellSubscriptionAction(
     const claim = await claimBooking(supabase, bookingId, {
       client_id: clientId,
       payment_method_id: paymentMethodId,
+      location,
     });
     if (claim.error) return { error: `Не удалось создать абонемент: ${claim.error}` };
     if (!claim.claimed) {
@@ -1209,6 +1245,7 @@ export async function adminSellSubscriptionAction(
     payment_method_id: paymentMethodId,
     agent_commission: deal.commission,
     agent_base_cut: deal.baseCut,
+    location,
   };
   // payment_method_id (0025) в боевой базе есть. Повтор вставки без него убран
   // 16.08.2026: абонемент сохранялся без способа оплаты, и в кассе появлялась
@@ -1376,6 +1413,9 @@ export async function writeOffMinutesAction(
   }
   const minutes = duration * riders;
   if (!DAY_RE.test(date)) return { error: "Укажите дату проката." };
+  // Где катались: абонемент общий, а минуты ложатся в занятие этой точки.
+  const location = recordLocation(user.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   const result = await writeOffSubscription(createAdminClient(), {
     subscriptionId: subId,
@@ -1384,6 +1424,7 @@ export async function writeOffMinutesAction(
     actorId: user.id,
     note: writeOffNote(riders, comment),
     date,
+    location,
   });
   if (result.error !== null) return { error: result.error };
 
@@ -1406,11 +1447,15 @@ export async function extendSubscriptionAction(
   const paymentMethodId = String(formData.get("paymentMethodId") ?? "").trim();
   if (!subId) return { error: "Абонемент не найден." };
   if (!paymentMethodId) return { error: "Укажите формат оплаты." };
+  // Деньги продления относятся к точке, где его продали.
+  const location = recordLocation(user.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   const result = await extendSubscription(createAdminClient(), {
     subscriptionId: subId,
     paymentMethodId,
     actorId: user.id,
+    location,
   });
   if (result.error !== null) return { error: result.error };
 
@@ -1843,7 +1888,78 @@ export async function saveBookingAction(formData: FormData) {
   const user = await requireOffice();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
-  await updateBooking(user, id, { ...bookingFields(formData), ...rescheduleFields(formData) });
+  await updateBooking(user, id, {
+    ...bookingFields(formData),
+    ...rescheduleFields(formData),
+    ...(await bookingLocationPatch(user, id, formData)),
+  });
+}
+
+// Точку заявки правят руками в карточке: гость ошибся или катание перенесли
+// в другую точку. Ключ только если поле пришло с формой, как с городом выше.
+// Если заявка уже закрыта занятием или абонементом, они переезжают вместе с
+// ней (moveRecordLocation ниже).
+async function bookingLocationPatch(
+  user: { role: AppRole },
+  id: string,
+  formData: FormData,
+): Promise<{ location?: SchoolLocation }> {
+  if (!formData.has("location")) return {};
+  const location = formData.get("location");
+  if (!isSchoolLocation(location)) throw new Error(LOCATION_REQUIRED);
+  const supabase = await officeClient(user);
+  const { data: booking, error } = await supabase
+    .from("bookings")
+    .select("location, session_id, subscription_id")
+    .eq("id", id)
+    .maybeSingle();
+  failIfError(error, "не удалось прочитать заявку");
+  if (!booking || booking.location === location) return {};
+  await moveRecordLocation(
+    supabase,
+    {
+      sessionId: (booking.session_id as string | null) ?? null,
+      subscriptionId: (booking.subscription_id as string | null) ?? null,
+    },
+    location,
+  );
+  return { location };
+}
+
+// Перенос в другую точку (0077, решение David от 14.12.2026). У заявки и того,
+// чем она закрыта, точка одна: занятие (или абонемент) и ВСЕ заявки, закрытые
+// им (парное обучение), переезжают вместе. Деньги двигаем первыми: если сбой
+// случится на заявках, деньги уже в верной точке, а заявку можно сохранить
+// ещё раз.
+async function moveRecordLocation(
+  supabase: Awaited<ReturnType<typeof officeClient>>,
+  link: { sessionId: string | null; subscriptionId: string | null },
+  location: SchoolLocation,
+): Promise<void> {
+  if (link.sessionId) {
+    const { error } = await supabase
+      .from("sessions")
+      .update({ location })
+      .eq("id", link.sessionId);
+    failIfError(error, "не удалось перенести занятие в другую точку");
+    const { error: bookingsError } = await supabase
+      .from("bookings")
+      .update({ location })
+      .eq("session_id", link.sessionId);
+    failIfError(bookingsError, "не удалось перенести заявки занятия");
+  }
+  if (link.subscriptionId) {
+    const { error } = await supabase
+      .from("subscriptions")
+      .update({ location })
+      .eq("id", link.subscriptionId);
+    failIfError(error, "не удалось перенести абонемент в другую точку");
+    const { error: bookingsError } = await supabase
+      .from("bookings")
+      .update({ location })
+      .eq("subscription_id", link.subscriptionId);
+    failIfError(bookingsError, "не удалось перенести заявки абонемента");
+  }
 }
 
 // Дата занятия правится прямо в карточке (16.11.2026). Отдельная форма
@@ -2074,11 +2190,15 @@ export async function addExpenseAction(
 
   const dateRaw = String(formData.get("date") ?? "").trim();
   const date = DAY_RE.test(dateRaw) ? dateRaw : vnToday();
+  // Точка, где потратили (0077).
+  const location = recordLocation(admin.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   const supabase = await createClient();
   const { error } = await supabase.from("expenses").insert({
     date,
     amount,
+    location,
     // Категория — из справочника (0016). Необязательна: расход «просто трата»
     // тоже имеет право на жизнь, и заставлять заводить категорию ради него
     // значило бы засорять справочник одноразовыми позициями.
@@ -2113,11 +2233,24 @@ export async function assignShiftAction(formData: FormData) {
   if (!instructorId || !DAY_RE.test(date)) return;
 
   const supabase = await createClient();
+  // Смена в точке сотрудника; у сотрудника без точки (СММ) её выбирают в форме.
+  const { data: staff, error: staffError } = await supabase
+    .from("users")
+    .select("location")
+    .eq("id", instructorId)
+    .maybeSingle();
+  failIfError(staffError, "не удалось прочитать сотрудника");
+  const location = recordLocation(
+    (staff?.location as SchoolLocation | null) ?? null,
+    formData.get("location"),
+  );
+  if (!location) throw new Error(LOCATION_REQUIRED);
   const { error } = await supabase.from("shifts").insert({
     instructor_id: instructorId,
     date,
     note: String(formData.get("note") ?? "").trim() || null,
     created_by: admin.id,
+    location,
   });
   // 23505 = смена уже стоит, это не ошибка (гонка/повторный клик).
   if (error?.code !== "23505") failIfError(error, "не удалось поставить смену");
@@ -2279,19 +2412,22 @@ export async function addEquipmentAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   const kind = String(formData.get("kind") ?? "") as EquipmentKind;
   if (!EQUIPMENT_KINDS.includes(kind)) return { error: "Выберите доску или крыло." };
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Введите название." };
+  // Доски и крылья стоят в своей точке: там их и снимают на смене (0077).
+  const location = recordLocation(admin.location, formData.get("location"));
+  if (!location) return { error: LOCATION_REQUIRED };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("equipment").insert({ kind, name });
-  // 23505 = такая единица уже заведена (unique kind+name).
+  const { error } = await supabase.from("equipment").insert({ kind, name, location });
+  // 23505 = такая единица уже заведена в этой точке (unique location+kind+name).
   if (error?.code === "23505") {
-    return { error: `«${name}» уже есть в списке.` };
+    return { error: `«${name}» уже есть в списке этой точки.` };
   }
   if (error) return { error: `Не удалось добавить: ${error.message}` };
 
@@ -2375,6 +2511,22 @@ export async function paySalaryAction(
     return { error: null };
   }
 
+  // Точка выплаты (решение David от 14.12.2026): выбранная в форме, иначе
+  // точка сотрудника, а у сотрудника без точки (СММ) Нячанг.
+  let location: SchoolLocation;
+  const picked = formData.get("location");
+  if (isSchoolLocation(picked)) {
+    location = picked;
+  } else {
+    const { data: staff, error: staffError } = await supabase
+      .from("users")
+      .select("location")
+      .eq("id", payeeId)
+      .maybeSingle();
+    if (staffError) return { error: `Не удалось прочитать сотрудника: ${staffError.message}` };
+    location = (staff?.location as SchoolLocation | null) ?? "nhatrang";
+  }
+
   const { error } = await supabase.from("salary_payouts").insert({
     instructor_id: payeeId,
     amount,
@@ -2382,6 +2534,7 @@ export async function paySalaryAction(
     comment,
     paid_at: new Date().toISOString(),
     created_by: admin.id,
+    location,
   });
   if (error) {
     return { error: `Не удалось сохранить выплату: ${error.message}` };
@@ -2658,6 +2811,25 @@ export async function setHiredAtAction(formData: FormData) {
     .eq("id", id)
     .in("role", EMPLOYMENT_ROLES);
   failIfError(error, "не удалось сохранить дату приёма");
+  revalidatePath("/", "layout");
+}
+
+// Точка сотрудника (0077, квест crm-two-locations). Пусто = обе точки: так
+// у СММ и у админа. Инструктор и механик с точкой видят и записывают только её.
+export async function setStaffLocationAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+  const raw = String(formData.get("location") ?? "");
+  if (raw && !isSchoolLocation(raw)) return;
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("users")
+    .update({ location: raw || null })
+    .eq("id", id)
+    .in("role", EMPLOYMENT_ROLES);
+  failIfError(error, "не удалось сохранить точку сотрудника");
   revalidatePath("/", "layout");
 }
 

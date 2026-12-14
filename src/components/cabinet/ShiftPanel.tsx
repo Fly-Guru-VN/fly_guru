@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState } from "react";
+import { createContext, useActionState, useContext, useState } from "react";
 import { unstable_rethrow } from "next/navigation";
 import {
   addShiftPhotoAction,
@@ -14,8 +14,10 @@ import type { EquipmentItem } from "@/lib/equipment";
 import { photoLabel, PHOTO_KIND_LABEL } from "@/lib/shiftRules";
 import { PHOTO_MAX_BYTES } from "@/lib/photos";
 import { vnTimeLabel } from "@/lib/dates";
+import type { LocationFieldValue } from "@/lib/locations";
 import { Spinner } from "@/components/Spinner";
 import { PhotoInput } from "./PhotoInput";
+import { LocationField } from "./LocationField";
 import { ShiftTimes } from "./ShiftTimes";
 import { showToast } from "./Toast";
 
@@ -31,6 +33,12 @@ import { showToast } from "./Toast";
 //
 // Кнопок «Открыть смену» и «Закрыть смену» больше нет: человек делал фото,
 // уходил с экрана и терял выход, потому что кнопку не нажал.
+
+// Точка новой смены (0077). Смену создаёт первый же снимок дня, любой из
+// загрузчиков ниже, поэтому выбор один на экран, а каждая форма несёт его
+// скрытым полем. undefined: поле не нужно (смена уже есть, её точка решена,
+// или у сотрудника своя точка и сервер возьмёт её сам).
+const ShiftLocation = createContext<string | undefined>(undefined);
 
 // Один загрузчик снимка. key завязан на число уже сделанных кадров этого слота:
 // после успешной загрузки счётчик растёт → форма перемонтируется → поля
@@ -64,6 +72,7 @@ function PhotoUploader({
   //    уходил оригинал на 8–15 МБ, и Vercel обрывал запрос ещё до сервера
   //    (лимит тела 4,5 МБ). Такой файл не отправляем вовсе;
   //  • запрос всё равно не дошёл — говорим, что именно случилось.
+  const location = useContext(ShiftLocation);
   const [state, formAction, pending] = useActionState<ShiftPhotoState, FormData>(
     async (prev, formData) => {
       const photo = formData.get("photo");
@@ -111,6 +120,7 @@ function PhotoUploader({
     <form action={formAction} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="phase" value={phase} />
       <input type="hidden" name="kind" value={kind} />
+      {location !== undefined && <input type="hidden" name="location" value={location} />}
       {equipment && (
         <label className="text-xs text-muted">
           {PHOTO_KIND_LABEL[kind]}
@@ -333,13 +343,18 @@ export function ShiftPanel({
   boards,
   wings,
   strict = true,
+  location,
 }: {
   shift: InstructorShift | null;
   boards: EquipmentItem[];
   wings: EquipmentItem[];
   /** Регламент 9:00/18:00: есть у инструктора, нет у механика. */
   strict?: boolean;
+  /** Точка сотрудника и заготовка выбора (locationFieldProps). */
+  location: LocationFieldValue;
 }) {
+  const [chosenLocation, setChosenLocation] = useState<string>(location.defaultValue ?? "");
+  const askLocation = !shift && !location.staffLocation;
   const openedAt = shift?.openedAt ?? null;
   const closedAt = shift?.closedAt ?? null;
   const openPhotos = shift?.photos.filter((p) => p.phase === "open") ?? [];
@@ -348,87 +363,99 @@ export function ShiftPanel({
   const live = !closedAt;
 
   return (
-    <div className="space-y-4">
-      {/* Шапка со статусом */}
-      <section className="rounded-2xl border border-line bg-surface p-4">
-        <span className="font-bold">Сегодня</span>
-        <ShiftTimes openedAt={openedAt} closedAt={closedAt} strict={strict} />
-        {shift && !shift.planned && (
-          <p className="mt-1 text-xs text-muted">
-            Незапланированный выход — админ смены на сегодня не ставил.
-          </p>
-        )}
-      </section>
-
-      {/* Открытие */}
-      <section className="rounded-2xl border border-line bg-surface p-4">
-        <h2 className="font-bold">Открытие смены</h2>
-        {openedAt ? (
-          <p className="mt-1 text-sm text-muted">
-            Смена открыта в {vnTimeLabel(openedAt)}.
-          </p>
-        ) : (
-          <RequiredShot phase="open" />
-        )}
-
-        {live && (
-          <ExtraShots
-            phase="open"
-            photos={openPhotos}
-            boards={boards}
-            wings={wings}
-          />
-        )}
-
-        {openPhotos.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {openPhotos.map((p) => (
-              // Отметку о приходе не удаляем — это сам факт выхода (сервер
-              // тоже откажет, но крестик не должен обманывать).
-              <PhotoThumb key={p.id} photo={p} deletable={live && p.kind !== "checkin"} />
-            ))}
-          </div>
-        )}
-
-        {shift && <CommentForm phase="open" value={shift.openComment} />}
-      </section>
-
-      {/* Закрытие — доступно только после открытия */}
-      {openedAt && (
+    <ShiftLocation.Provider value={askLocation ? chosenLocation : undefined}>
+      <div className="space-y-4">
+        {/* Шапка со статусом */}
         <section className="rounded-2xl border border-line bg-surface p-4">
-          <h2 className="font-bold">Закрытие смены</h2>
-          {closedAt ? (
+          <span className="font-bold">Сегодня</span>
+          <ShiftTimes openedAt={openedAt} closedAt={closedAt} strict={strict} />
+          {shift && !shift.planned && (
+            <p className="mt-1 text-xs text-muted">
+              Незапланированный выход — админ смены на сегодня не ставил.
+            </p>
+          )}
+          {askLocation && (
+            <div className="mt-3">
+              <LocationField
+                staffLocation={null}
+                defaultValue={location.defaultValue}
+                onChange={setChosenLocation}
+              />
+              <p className="mt-1 text-xs text-muted">Где вы сегодня работаете.</p>
+            </div>
+          )}
+        </section>
+
+        {/* Открытие */}
+        <section className="rounded-2xl border border-line bg-surface p-4">
+          <h2 className="font-bold">Открытие смены</h2>
+          {openedAt ? (
             <p className="mt-1 text-sm text-muted">
-              Смена закрыта в {vnTimeLabel(closedAt)}. На сегодня всё.
+              Смена открыта в {vnTimeLabel(openedAt)}.
             </p>
           ) : (
-            <RequiredShot phase="close" />
+            <RequiredShot phase="open" />
           )}
 
           {live && (
             <ExtraShots
-              phase="close"
-              photos={closePhotos}
+              phase="open"
+              photos={openPhotos}
               boards={boards}
               wings={wings}
             />
           )}
 
-          {closePhotos.length > 0 && (
+          {openPhotos.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {closePhotos.map((p) => (
-                <PhotoThumb
-                  key={p.id}
-                  photo={p}
-                  deletable={live && p.kind !== "checkin"}
-                />
+              {openPhotos.map((p) => (
+                // Отметку о приходе не удаляем — это сам факт выхода (сервер
+                // тоже откажет, но крестик не должен обманывать).
+                <PhotoThumb key={p.id} photo={p} deletable={live && p.kind !== "checkin"} />
               ))}
             </div>
           )}
 
-          {shift && <CommentForm phase="close" value={shift.closeComment} />}
+          {shift && <CommentForm phase="open" value={shift.openComment} />}
         </section>
-      )}
-    </div>
+
+        {/* Закрытие — доступно только после открытия */}
+        {openedAt && (
+          <section className="rounded-2xl border border-line bg-surface p-4">
+            <h2 className="font-bold">Закрытие смены</h2>
+            {closedAt ? (
+              <p className="mt-1 text-sm text-muted">
+                Смена закрыта в {vnTimeLabel(closedAt)}. На сегодня всё.
+              </p>
+            ) : (
+              <RequiredShot phase="close" />
+            )}
+
+            {live && (
+              <ExtraShots
+                phase="close"
+                photos={closePhotos}
+                boards={boards}
+                wings={wings}
+              />
+            )}
+
+            {closePhotos.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {closePhotos.map((p) => (
+                  <PhotoThumb
+                    key={p.id}
+                    photo={p}
+                    deletable={live && p.kind !== "checkin"}
+                  />
+                ))}
+              </div>
+            )}
+
+            {shift && <CommentForm phase="close" value={shift.closeComment} />}
+          </section>
+        )}
+      </div>
+    </ShiftLocation.Provider>
   );
 }

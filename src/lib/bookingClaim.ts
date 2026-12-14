@@ -1,5 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import type { createAdminClient } from "@/lib/supabase/admin";
+import type { SchoolLocation } from "@/lib/locations";
 
 // «Занять заявку» — защита от того, что одну заявку оформят дважды.
 //
@@ -47,6 +48,7 @@ export interface BookingClaimState {
   status: string;
   client_id: string | null;
   payment_method_id: string | null;
+  location: SchoolLocation;
 }
 
 export interface ClaimResult {
@@ -62,7 +64,9 @@ export interface ClaimResult {
 export async function claimBooking(
   supabase: Supabase,
   bookingId: string,
-  patch: { client_id: string; payment_method_id: string | null },
+  // location: у заявки и её занятия (или абонемента) точка одна. Провели
+  // заявку в другой точке, значит, она туда и переехала (0077).
+  patch: { client_id: string; payment_method_id: string | null; location: SchoolLocation },
 ): Promise<ClaimResult> {
   const { data, error } = await supabase
     .from("bookings")
@@ -121,6 +125,7 @@ export async function releaseBooking(
       status: previous.status,
       client_id: previous.client_id,
       payment_method_id: previous.payment_method_id,
+      location: previous.location,
     })
     .eq("id", bookingId);
   // Не кидаем: вызывающий и так возвращает пользователю ошибку по своей

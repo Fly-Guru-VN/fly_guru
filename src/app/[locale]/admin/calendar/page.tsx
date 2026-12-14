@@ -26,6 +26,7 @@ import {
   setShiftTimesAction,
 } from "../actions";
 import { PageHeader } from "@/components/cabinet/PageHeader";
+import { LOCATION_LABELS, SCHOOL_LOCATIONS } from "@/lib/locations";
 
 export const metadata: Metadata = { title: "Админка · Календарь" };
 
@@ -245,6 +246,26 @@ export default async function AdminCalendarPage({
                       <form action={assignShiftAction} className="flex shrink-0 items-center gap-1.5">
                         <input type="hidden" name="instructorId" value={u.id} />
                         <input type="hidden" name="date" value={selected} />
+                        {/* Точка смены (0077): у сотрудника с точкой своя, у
+                            СММ и админа выбирают здесь (СММ обычно Нячанг). */}
+                        {!u.location && (
+                          <select
+                            name="location"
+                            required
+                            defaultValue={u.role === "smm" ? "nhatrang" : ""}
+                            aria-label="Точка смены"
+                            className="shrink-0 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs outline-none focus:border-primary"
+                          >
+                            <option value="" disabled>
+                              точка
+                            </option>
+                            {SCHOOL_LOCATIONS.map((loc) => (
+                              <option key={loc} value={loc}>
+                                {LOCATION_LABELS[loc]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <input
                           type="text"
                           name="note"

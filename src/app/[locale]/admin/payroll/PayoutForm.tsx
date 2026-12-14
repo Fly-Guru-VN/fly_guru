@@ -7,6 +7,7 @@ import { vnd } from "@/lib/stats";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { Spinner } from "@/components/Spinner";
 import { PAYOUT_EVENT, type PayoutRequest } from "./PayButton";
+import { LOCATION_LABELS, SCHOOL_LOCATIONS } from "@/lib/locations";
 
 // Главный блок вкладки: выбрал работника — вписал сумму — поставил дату —
 // «Выплачено». Клиентский, потому что сумма подставляется сама, но остаётся
@@ -130,6 +131,22 @@ export function PayoutForm({
           />
         </label>
       </div>
+
+      {/* Точка выплаты (0077): по умолчанию точка сотрудника, у СММ без точки
+          это Нячанг (решение David от 14.12.2026). Агентам точки нет. */}
+      {chosen?.kind === "staff" && (
+        <label className="block text-sm font-semibold">
+          Точка выплаты
+          <select name="location" defaultValue="" className={field}>
+            <option value="">По точке сотрудника</option>
+            {SCHOOL_LOCATIONS.map((loc) => (
+              <option key={loc} value={loc}>
+                {LOCATION_LABELS[loc]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <label className="block text-sm font-semibold">
         Комментарий

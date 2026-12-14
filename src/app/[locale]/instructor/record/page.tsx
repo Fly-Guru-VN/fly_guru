@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { vnPeriod, vnToday } from "@/lib/dates";
 import { getActiveDict, getChannelNames, embeddedName } from "@/lib/dictionaries";
 import { getInstructorStats, vnd } from "@/lib/stats";
@@ -83,7 +84,7 @@ export default async function RecordPage({
     const { data: booking } = await supabase
       .from("bookings")
       .select(
-        "id, client_name, phone, service_id, ref_code, telegram_username, payment_method_id, city, src, payment:payment_methods(name)",
+        "id, client_name, phone, service_id, ref_code, telegram_username, payment_method_id, city, src, location, payment:payment_methods(name)",
       )
       .eq("id", bookingId)
       .maybeSingle();
@@ -103,6 +104,7 @@ export default async function RecordPage({
         // инструктор не вспоминал их заново (поменять можно).
         city: booking.city,
         channel: booking.src,
+        location: booking.location,
       };
       // Скидку даёт ТОЛЬКО агентский код, инструкторский — нет. Проверяем,
       // чей это код, чтобы форма не обещала скидку там, где её не будет
@@ -250,6 +252,7 @@ export default async function RecordPage({
           paymentMethods={paymentMethods}
           channels={channels}
           prefill={prefill}
+          location={locationFieldProps(user ?? { role: "instructor", location: null })}
         />
       </div>
     </div>

@@ -10,6 +10,8 @@ import { agentDiscountFor, DEFAULT_AGENT_PLAN, type AgentPlan } from "@/lib/agen
 import { Spinner } from "@/components/Spinner";
 import { TourFields } from "@/components/cabinet/TourFields";
 import { isTour, tourTotal } from "@/lib/tours";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue, SchoolLocation } from "@/lib/locations";
 
 // Админская «Запись клиента». Отдельная форма (а не форма сессий), потому что
 // инструктор по умолчанию — сам админ (он записывает и иногда сам катает), плюс
@@ -43,6 +45,7 @@ export interface RecordPrefill {
   city?: string | null; // город из заявки — второй раз его не спрашиваем
   channel?: string | null; // канал записи из заявки (bookings.src)
   paidOn?: string | null; // дата оплаты из заявки (bookings.paid_on, 0042)
+  location?: SchoolLocation; // точка заявки (0077): занятие ляжет туда же
 }
 
 // Единая высота h-10 у всех полей. Дата — компактная (задаёт ширину сама, как
@@ -60,6 +63,7 @@ export function RecordClientForm({
   paymentMethods,
   channels,
   prefill,
+  location,
 }: {
   services: ServiceOption[];
   staff: Option[];
@@ -68,6 +72,7 @@ export function RecordClientForm({
   paymentMethods: Option[];
   channels: string[];
   prefill?: RecordPrefill;
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(createSessionAction, {
     error: null,
@@ -102,6 +107,12 @@ export function RecordClientForm({
           «Сессии» админ вносит чужое прошлое, и смена там означала бы неправду.
           Роль и «инструктор = я» проверяет сервер, поле только различает формы. */}
       <input type="hidden" name="autoShift" value="1" />
+
+      {/* Точка занятия (0077). Из заявки приезжает её точка. */}
+      <LocationField
+        staffLocation={location.staffLocation}
+        defaultValue={prefill?.location ?? location.defaultValue}
+      />
 
       {/* Что скажет расчёт при пустой сумме. «Если это код агента» здесь когда-то
           перекладывало проверку на человека — смотрим сами: чей код, положена ли

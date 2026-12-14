@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { vnMonth, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getFinance } from "@/lib/finance";
@@ -53,6 +55,7 @@ export default async function AdminExpensesPage({
   const month = vnMonth(ym);
 
   const supabase = await createClient();
+  const user = await getAppUser();
   const [fin, categories, allCategories] = await Promise.all([
     getFinance(supabase, month),
     getActiveDict(supabase, "expense_categories"), // активные — для выпадашки
@@ -220,6 +223,7 @@ export default async function AdminExpensesPage({
               action={addExpenseAction}
               today={vnToday()}
               categories={categories}
+              location={locationFieldProps(user ?? { role: "admin", location: null })}
             />
           </div>
         </div>

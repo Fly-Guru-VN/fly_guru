@@ -17,6 +17,8 @@ import { RESTORE_REASON_MAX } from "@/lib/subscriptionRestore";
 import { PaymentMethodField } from "@/components/cabinet/PaymentMethodField";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { Spinner } from "@/components/Spinner";
+import { LocationField } from "@/components/cabinet/LocationField";
+import type { LocationFieldValue, SchoolLocation } from "@/lib/locations";
 import { RIDERS_MAX } from "@/lib/riders";
 import {
   MEMBER_SUBSCRIPTION_PRICE,
@@ -52,6 +54,7 @@ export interface SubscriptionPrefill {
   clientId: string | null;
   paymentMethodId?: string | null; // способ оплаты из карточки заявки
   paymentMethodName?: string | null;
+  location?: SchoolLocation; // точка заявки (0077)
 }
 
 export function SellSubscriptionForm({
@@ -61,6 +64,7 @@ export function SellSubscriptionForm({
   paymentMethods,
   prefill,
   canSetPrice,
+  location,
 }: {
   clients: ClientOption[];
   staff: Option[];
@@ -69,6 +73,8 @@ export function SellSubscriptionForm({
   prefill?: SubscriptionPrefill;
   /** Начальник и David могут вписать свою цену; СММщику — всегда 6 млн. */
   canSetPrice: boolean;
+  /** Точка продажи (0077): к ней относятся деньги абонемента. */
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(adminSellSubscriptionAction, {
     error: null,
@@ -87,6 +93,10 @@ export function SellSubscriptionForm({
   return (
     <form action={formAction} className="space-y-3">
       {prefill && <input type="hidden" name="bookingId" value={prefill.bookingId} />}
+      <LocationField
+        staffLocation={location.staffLocation}
+        defaultValue={prefill?.location ?? location.defaultValue}
+      />
       <label className="block text-xs text-muted">
         Клиент
         <select
@@ -251,10 +261,13 @@ export function WriteOffMinutesForm({
   subscriptionId,
   staff,
   today,
+  location,
 }: {
   subscriptionId: string;
   staff: Option[];
   today: string;
+  /** Где катались (0077): минуты ложатся в занятие этой точки. */
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(writeOffMinutesAction, {
     error: null,
@@ -271,6 +284,7 @@ export function WriteOffMinutesForm({
   return (
     <form action={formAction} className="mt-3 space-y-2">
       <input type="hidden" name="subscriptionId" value={subscriptionId} />
+      <LocationField {...location} />
       {/* Пять полей: минуты + катающиеся, дата + инструктор, комментарий во всю
           ширину. Раньше «Инструктор» растягивался на всю ширину и болтался
           один — места под пометку не было вовсе. */}
@@ -417,9 +431,12 @@ export function EditPriceForm({
 export function ExtendSubscriptionForm({
   subscriptionId,
   paymentMethods,
+  location,
 }: {
   subscriptionId: string;
   paymentMethods: Option[];
+  /** Где продали продление (0077): к этой точке относятся его деньги. */
+  location: LocationFieldValue;
 }) {
   const [state, formAction, pending] = useActionState(extendSubscriptionAction, {
     error: null,
@@ -437,6 +454,7 @@ export function ExtendSubscriptionForm({
       className="mt-3 space-y-2"
     >
       <input type="hidden" name="subscriptionId" value={subscriptionId} />
+      <LocationField {...location} />
       {/* Свой select, а не PaymentMethodField: у того фиксированный
           id="paymentMethodId", а карточек с этой формой на странице десятки. */}
       <label className="block min-w-0 text-xs text-muted sm:max-w-xs">

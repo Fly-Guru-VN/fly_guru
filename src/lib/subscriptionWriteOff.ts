@@ -1,4 +1,5 @@
 import type { createAdminClient } from "@/lib/supabase/admin";
+import type { SchoolLocation } from "@/lib/locations";
 
 // Вызывать только после проверки активного пользователя; actorId — из сессии.
 // Не добавлять fallback на INSERT: он вернёт гонку и обход проверки остатка.
@@ -11,6 +12,8 @@ export async function writeOffSubscription(
     instructorId: string | null;
     actorId: string;
     note: string | null;
+    // Где катались: минуты списываются занятием этой точки (0077).
+    location: SchoolLocation;
   },
 ): Promise<{ left: number; error: null } | { error: string }> {
   if (!Number.isSafeInteger(input.minutes) || input.minutes <= 0 || input.minutes > 2147483647) {
@@ -23,6 +26,7 @@ export async function writeOffSubscription(
     p_instructor_id: input.instructorId,
     p_actor_id: input.actorId,
     p_note: input.note,
+    p_location: input.location,
   });
   if (error) return { error: `Не удалось списать: ${error.message}` };
   const left = Number(data?.[0]?.left_minutes);

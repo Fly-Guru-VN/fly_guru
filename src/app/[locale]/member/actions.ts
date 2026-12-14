@@ -242,6 +242,9 @@ export async function bookAction(
     // раскладка минут остаётся в internal_note и назад в Mini App не уходит.
     public_note: comment || null,
     src: "cabinet",
+    // Mini App пока знает только Нячанг; запись на Фукуок админ поправит
+    // руками в карточке заявки (решение David от 14.12.2026).
+    location: "nhatrang",
   });
   if (error) {
     console.error("[member] booking insert error:", error.message);

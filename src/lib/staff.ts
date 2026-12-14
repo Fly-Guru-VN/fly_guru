@@ -2,6 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/auth";
 import { vnToday } from "@/lib/dates";
 import { failIfReadError } from "@/lib/dbError";
+import { isSchoolLocation, type SchoolLocation } from "@/lib/locations";
 
 // Штат школы во времени: кто когда пришёл и кто когда ушёл (миграция 0036).
 //
@@ -173,6 +174,8 @@ export const EMPLOYMENT_ROLES: AppRole[] = ["instructor", "smm", "mechanic"];
 // остаётся — см. deleteStaffLoginAction.
 export interface Employee extends StaffMember {
   hasLogin: boolean;
+  // Точка сотрудника (0077): null = видит обе.
+  location: SchoolLocation | null;
   phone: string | null; // логин в кабинет (см. lib/staffAccount → loginLabel)
   email: string | null;
 }
@@ -182,7 +185,7 @@ export interface Employee extends StaffMember {
 export async function loadEmployees(client: Supabase): Promise<Employee[]> {
   const { data, error } = await client
     .from("users")
-    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, auth_id, phone, email, ${SICK_LEAVES_EMBED}`)
+    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, auth_id, phone, email, location, ${SICK_LEAVES_EMBED}`)
     .in("role", EMPLOYMENT_ROLES)
     .order("name");
   failIfReadError(error, "не удалось прочитать штат");
@@ -191,6 +194,7 @@ export async function loadEmployees(client: Supabase): Promise<Employee[]> {
   return rows.map((r) => ({
     ...toMember(r),
     hasLogin: Boolean(r.auth_id),
+    location: isSchoolLocation(r.location) ? r.location : null,
     phone: (r.phone as string | null) ?? null,
     email: (r.email as string | null) ?? null,
   }));

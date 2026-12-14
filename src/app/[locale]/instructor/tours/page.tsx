@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser, isAdminLike } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { vnCurrentMonth, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getActiveDict, getChannelNames } from "@/lib/dictionaries";
@@ -50,6 +51,7 @@ export default async function InstructorToursPage() {
           today={today}
           paymentMethods={paymentMethods}
           channels={channels}
+          location={locationFieldProps(user ?? { role: "instructor", location: null })}
         />
       </div>
 

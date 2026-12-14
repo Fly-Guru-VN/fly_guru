@@ -1,3 +1,4 @@
+import { locationFieldProps } from "@/lib/locations";
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
 import { vnMonth, vnToday } from "@/lib/dates";
@@ -117,6 +118,7 @@ export async function MyExpensesScreen({
               action={addInstructorExpenseAction}
               today={vnToday()}
               categories={categories}
+              location={locationFieldProps(user)}
             />
           </div>
         </div>

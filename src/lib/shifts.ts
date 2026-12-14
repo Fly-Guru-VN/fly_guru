@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { vnMonth } from "@/lib/dates";
 import { isPhuQuocSrc } from "@/lib/channels";
+import type { SchoolLocation } from "@/lib/locations";
 import { hiddenStaffIds } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
 import { createPrivatePhotoUrls } from "@/lib/privateStorage";
@@ -85,6 +86,8 @@ export interface StaffMember {
   // 9:00/18:00 не про него, у его смены показываем голое время без
   // «вовремя/поздно».
   role: string;
+  // Точка сотрудника (0077): смена ставится в неё. null = точку выбирают.
+  location: SchoolLocation | null;
 }
 
 export interface MonthCalendar {
@@ -147,7 +150,7 @@ async function loadStaff(supabase: Supabase): Promise<StaffMember[]> {
     hiddenStaffIds(supabase),
     supabase
       .from("users")
-      .select("id, name, role")
+      .select("id, name, role, location")
       .in("role", ["instructor", "smm", "admin", "mechanic"])
       .order("name"),
   ]);

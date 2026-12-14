@@ -5,6 +5,8 @@ import { getActiveDict, getChannelNames } from "@/lib/dictionaries";
 import { BookingCreateForm } from "../../admin/bookings/BookingCreateForm";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { PageHeader } from "@/components/cabinet/PageHeader";
+import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 
 export const metadata: Metadata = { title: "Механик · Записать клиента" };
 
@@ -22,6 +24,7 @@ export default async function MechanicRecordPage({
   const { created } = await searchParams;
   const supabase = await createClient();
   const today = vnToday();
+  const user = await getAppUser();
   const [paymentMethods, channels] = await Promise.all([
     getActiveDict(supabase, "payment_methods"),
     getChannelNames(supabase),
@@ -62,6 +65,7 @@ export default async function MechanicRecordPage({
           today={today}
           paymentMethods={paymentMethods}
           channels={channels}
+          location={locationFieldProps(user ?? { role: "mechanic", location: null })}
         />
       </div>
     </div>

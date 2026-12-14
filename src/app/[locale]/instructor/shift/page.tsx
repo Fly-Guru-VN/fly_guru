@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vnToday } from "@/lib/dates";
@@ -54,6 +55,7 @@ export default async function InstructorShiftPage() {
           shift={shift}
           boards={equipment.filter((e) => e.kind === "board")}
           wings={equipment.filter((e) => e.kind === "wing")}
+          location={locationFieldProps(user)}
         />
       </div>
 

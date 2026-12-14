@@ -9,7 +9,9 @@ import {
   setHiredAtAction,
   setNoSubsShareAction,
   setSeniorAction,
+  setStaffLocationAction,
 } from "../actions";
+import { LOCATION_LABELS, SCHOOL_LOCATIONS, type SchoolLocation } from "@/lib/locations";
 import type { AppRole } from "@/lib/auth";
 import type { SickLeave } from "@/lib/staff";
 import { ConfirmSubmit } from "../ConfirmSubmit";
@@ -55,6 +57,7 @@ export interface StaffRow {
   phone: string | null;
   sickLeaves: SickLeave[]; // больничные (0069), по возрастанию даты начала
   noSubsShareFrom: string | null; // без доли котла абонементов с этого дня (0070)
+  location: SchoolLocation | null; // точка (0077); null = видит обе
 }
 
 const TITLE = { instructor: "Инструкторы", smm: "СММ", mechanic: "Механик" };
@@ -197,6 +200,9 @@ export function StaffManager({
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
                   <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-ink">{s.name}</span>
+                    <span className={`${badge} bg-slate-100 text-slate-700`}>
+                      {s.location ? LOCATION_LABELS[s.location] : "обе точки"}
+                    </span>
                     {withSenior && s.senior && (
                       <span className={`${badge} bg-sky-100 text-sky-800`}>старший</span>
                     )}
@@ -352,6 +358,24 @@ function WorkControls({ s, withSenior }: { s: StaffRow; withSenior: boolean }) {
             defaultValue={s.hiredAt ?? ""}
             className={dateInput}
           />
+        </label>
+        <button type="submit" className={btn}>
+          Сохранить
+        </button>
+      </form>
+      {/* Точка (0077): инструктор и механик видят и записывают только её. */}
+      <form action={setStaffLocationAction} className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="id" value={s.id} />
+        <label className={fieldLabel}>
+          Точка
+          <select name="location" defaultValue={s.location ?? ""} className={dateInput}>
+            <option value="">Обе точки</option>
+            {SCHOOL_LOCATIONS.map((loc) => (
+              <option key={loc} value={loc}>
+                {LOCATION_LABELS[loc]}
+              </option>
+            ))}
+          </select>
         </label>
         <button type="submit" className={btn}>
           Сохранить

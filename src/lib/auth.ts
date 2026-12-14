@@ -2,6 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { vnToday } from "@/lib/dates";
+import type { SchoolLocation } from "@/lib/locations";
 
 // «Кто сейчас залогинен» для серверных компонентов и server actions.
 //
@@ -28,6 +29,9 @@ export interface AppUser {
   age: number | null;
   monthly_goal: number | null; // личная цель по ЗП на месяц, ₫
   left_at: string | null; // последний рабочий день уволенного (0036)
+  // Точка сотрудника (0077). null = видит обе: админ, dev, СММ. Инструктор и
+  // механик с точкой видят и записывают только её.
+  location: SchoolLocation | null;
 }
 
 // Уволенный (последний рабочий день наступил). Аккаунт не удаляем — вместе с
@@ -94,12 +98,14 @@ export const getAppUser = cache(async (): Promise<AppUser | null> => {
   // — молча, потому что без left_at проверка увольнения всегда «нет».
   const row = await supabase
     .from("users")
-    .select("id, role, name, phone, email, photo_url, age, monthly_goal, left_at")
+    .select("id, role, name, phone, email, photo_url, age, monthly_goal, left_at, location")
     .eq("auth_id", user.id)
     .maybeSingle();
   if (!row.data) return null;
 
-  return { left_at: null, ...(row.data as object) } as AppUser;
+  // location читаем прямо здесь: 0077 на проде с 14.12.2026, а точка нужна
+  // почти каждому экрану и действию сотрудника.
+  return { left_at: null, location: null, ...(row.data as object) } as AppUser;
 });
 
 // Server actions и API нельзя защищать только layout-редиректом: их можно

@@ -29,3 +29,33 @@ export function isSchoolLocation(value: unknown): value is SchoolLocation {
 export function locationOfTag(tag: string | null | undefined): SchoolLocation {
   return isPhuQuocSrc(tag) ? "phuquoc" : "nhatrang";
 }
+
+// Точка новой записи (занятие, смена, расход, продажа, заявка). Сотрудник с
+// точкой пишет только в неё: поле формы ему не показываем, а присланное мимо
+// формы не читаем. Сотрудник без точки (админ, dev, СММ) выбирает её в форме;
+// не выбрал или прислал чужое значение = null, и действие отвечает
+// LOCATION_REQUIRED. Молча Нячанг не ставим: так запись Фукуока незаметно
+// уехала бы в чужие деньги.
+export function recordLocation(
+  staffLocation: SchoolLocation | null,
+  formValue: unknown,
+): SchoolLocation | null {
+  if (staffLocation) return staffLocation;
+  return isSchoolLocation(formValue) ? formValue : null;
+}
+
+export const LOCATION_REQUIRED = "Выберите точку: Нячанг или Фукуок.";
+
+// Что передать в поле «Точка» формы новой записи (LocationField). Сотруднику с
+// точкой поле не нужно. СММщику заранее выбран Нячанг: он почти всегда там,
+// а переключить можно (решение David от 14.12.2026). Админу заранее не
+// выбрано ничего.
+export function locationFieldProps(user: {
+  role: string;
+  location: SchoolLocation | null;
+}): { staffLocation: SchoolLocation | null; defaultValue: SchoolLocation | null } {
+  if (user.location) return { staffLocation: user.location, defaultValue: null };
+  return { staffLocation: null, defaultValue: user.role === "smm" ? "nhatrang" : null };
+}
+
+export type LocationFieldValue = ReturnType<typeof locationFieldProps>;

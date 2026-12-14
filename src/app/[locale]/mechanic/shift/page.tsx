@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getAppUser } from "@/lib/auth";
+import { locationFieldProps } from "@/lib/locations";
 import { createClient } from "@/lib/supabase/server";
 import { vnToday } from "@/lib/dates";
 import { getShiftForDay } from "@/lib/shifts";
@@ -35,6 +36,7 @@ export default async function MechanicShiftPage() {
           shift={shift}
           boards={equipment.filter((e) => e.kind === "board")}
           wings={equipment.filter((e) => e.kind === "wing")}
+          location={locationFieldProps(user)}
           strict={false}
         />
       </div>

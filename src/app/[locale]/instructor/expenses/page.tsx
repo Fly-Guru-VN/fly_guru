@@ -1,3 +1,4 @@
+import { locationFieldProps } from "@/lib/locations";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
@@ -118,6 +119,7 @@ export default async function InstructorExpensesPage({
               action={addInstructorExpenseAction}
               today={vnToday()}
               categories={categories}
+              location={locationFieldProps(user)}
             />
           </div>
         </div>

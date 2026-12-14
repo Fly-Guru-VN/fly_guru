@@ -5,6 +5,7 @@ import { resolveRefOwners, refOwnerLabel, type RefOwner } from "@/lib/refOwner";
 import { firstBasicTrainingByPhone } from "@/lib/agentReward";
 import { sendBookingNotification } from "@/lib/telegram";
 import { bookingConsentRecord } from "@/lib/legal";
+import { locationOfTag } from "@/lib/locations";
 import { isSiteBookingSlot } from "@/lib/bookingWindow";
 import { formatCertificateCode, normalizeCertificateCode } from "@/lib/certificateCode";
 import {
@@ -202,6 +203,8 @@ export async function createBooking(input: NewBooking): Promise<BookingResult> {
       scheduled_time: preferredTime,
       ref_code: storedRefCode,
       src,
+      // Выбора точки в форме пока нет: её даёт метка (phuquoc* = Фукуок).
+      location: locationOfTag(src),
       utm: input.utm ?? {},
       internal_note: internalNote,
       public_note: publicNote,

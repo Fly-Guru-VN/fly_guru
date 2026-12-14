@@ -1,5 +1,6 @@
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { failIfReadError } from "@/lib/dbError";
+import type { SchoolLocation } from "@/lib/locations";
 import { resolveRefOwners } from "@/lib/refOwner";
 
 // Рефералы — клиенты, которые приглашают друзей (миграция 0063). Условия
@@ -232,6 +233,8 @@ export async function writeOffBonusMinutes(
     instructorId: string | null;
     actorId: string;
     note: string | null;
+    // Где катались (0077).
+    location: SchoolLocation;
   },
 ): Promise<{ left: number; sessionId: string; error: null } | { error: string }> {
   if (!Number.isSafeInteger(input.minutes) || input.minutes <= 0 || input.minutes > 2147483647) {
@@ -244,6 +247,7 @@ export async function writeOffBonusMinutes(
     p_instructor_id: input.instructorId,
     p_actor_id: input.actorId,
     p_note: input.note,
+    p_location: input.location,
   });
   if (error) return { error: `Не удалось списать: ${error.message}` };
   const left = Number(data?.[0]?.left_minutes);
