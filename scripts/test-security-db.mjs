@@ -333,6 +333,135 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
         `insert into subscription_term_changes(subscription_id,kind,status_before,status_after,expires_after,reason,actor_id)
          values($1,'restore','expired','active',now(),'x',$2)`, [subs.tooOld, users.admin]), /row-level security/);
     });
+
+    await t.test("0077: точка у записей, перенос Фукуока только при первом прогоне, функции с точкой", async () => {
+      const file = await readFile(new URL("../supabase/migrations/0077_locations.sql", import.meta.url), "utf8");
+      const tables = ["bookings", "sessions", "shifts", "subscriptions", "subscription_extensions",
+        "expenses", "salary_payouts", "equipment"];
+
+      // Прод до 0077: колонок нет, у оборудования уникальность по (kind, name).
+      for (const tbl of [...tables, "users"]) await db.query(`alter table ${tbl} drop column location cascade`);
+      await db.query("alter table equipment add constraint equipment_kind_name_key unique (kind, name)");
+
+      const client = randomUUID();
+      await db.query("insert into clients(id,name,source) values($1,'0077','offline')", [client]);
+      const pm = (await db.query("insert into payment_methods(name) values('0077') returning id")).rows[0].id;
+      async function subscription() {
+        const id = randomUUID();
+        await db.query(`insert into subscriptions(id,client_id,total_minutes,status,sold_at,expires_at)
+          values($1,$2,120,'active',now(),now() + interval '6 months')`, [id, client]);
+        return id;
+      }
+      async function session() {
+        return (await db.query(`insert into sessions(client_id,amount,date) values($1,2000000,current_date)
+          returning id`, [client])).rows[0].id;
+      }
+      async function booking(src, link = {}) {
+        return (await db.query(`insert into bookings(client_name,phone,src,session_id,subscription_id)
+          values('0077','0901234567',$1,$2,$3) returning id`,
+          [src, link.session ?? null, link.subscription ?? null])).rows[0].id;
+      }
+      const pqSession = await session();
+      const pqSub = await subscription();
+      const ntSession = await session();
+      const ntSub = await subscription();
+      const b = {
+        banner: await booking("phuquoc-banner", { session: pqSession }),
+        flyer: await booking(" PhuQuoc-Flyer ", { subscription: pqSub }),
+        ads: await booking("facebook-ads", { session: ntSession, subscription: ntSub }),
+        none: await booking(null),
+      };
+      await db.query("insert into equipment(kind,name) values('board','Доска 0077')");
+
+      await db.query(file);
+      const loc = async (tbl, id) => (await db.query(`select location from ${tbl} where id=$1`, [id])).rows[0].location;
+      assert.equal(await loc("bookings", b.banner), "phuquoc");
+      assert.equal(await loc("bookings", b.flyer), "phuquoc", "метка с пробелами и в другом регистре");
+      assert.equal(await loc("bookings", b.ads), "nhatrang");
+      assert.equal(await loc("bookings", b.none), "nhatrang");
+      assert.equal(await loc("sessions", pqSession), "phuquoc", "занятие заявки Фукуока");
+      assert.equal(await loc("subscriptions", pqSub), "phuquoc", "абонемент, проданный по заявке Фукуока");
+      assert.equal(await loc("sessions", ntSession), "nhatrang");
+      assert.equal(await loc("subscriptions", ntSub), "nhatrang");
+      for (const role of ["instructor", "mechanic"]) assert.equal(await loc("users", users[role]), "nhatrang", role);
+      for (const role of ["admin", "dev", "smm", "member"]) assert.equal(await loc("users", users[role]), null, role);
+
+      // Повторный прогон не перетирает ручную правку точки.
+      await db.query("update bookings set location='nhatrang' where id=$1", [b.banner]);
+      await db.query("update users set location='phuquoc' where id=$1", [users.instructor]);
+      await db.query("update users set location=null where id=$1", [users.mechanic]);
+      await db.query(file);
+      assert.equal(await loc("bookings", b.banner), "nhatrang", "второй прогон: заявка");
+      assert.equal(await loc("users", users.instructor), "phuquoc", "второй прогон: инструктор");
+      assert.equal(await loc("users", users.mechanic), null, "второй прогон: механик");
+
+      // Третьей точки нет нигде; у записей точка обязательна, у сотрудника нет.
+      for (const tbl of tables) {
+        const col = (await db.query(`select column_default, is_nullable from information_schema.columns
+          where table_schema='public' and table_name=$1 and column_name='location'`, [tbl])).rows[0];
+        assert.equal(col.is_nullable, "NO", `${tbl}: not null`);
+        assert.match(col.column_default, /nhatrang/, `${tbl}: временное умолчание`);
+        const check = (await db.query(`select pg_get_constraintdef(oid) as def from pg_constraint
+          where conrelid=$1::regclass and conname=$2`, [tbl, `${tbl}_location_check`])).rows[0];
+        assert.match(check?.def ?? "", /'nhatrang'.*'phuquoc'/, `${tbl}: CHECK на две точки`);
+      }
+      await assert.rejects(db.query("insert into bookings(client_name,phone,location) values('0077','0901234567','hanoi')"),
+        (error) => error.code === "23514");
+      await assert.rejects(db.query("update users set location='hanoi' where id=$1", [users.smm]),
+        (error) => error.code === "23514");
+
+      // Оборудование: одно имя в разных точках можно, в одной точке нельзя.
+      const constraints = (await db.query("select conname from pg_constraint where conrelid='equipment'::regclass and contype='u'"))
+        .rows.map((r) => r.conname);
+      assert.deepEqual(constraints, ["equipment_location_kind_name_key"]);
+      await db.query("insert into equipment(kind,name,location) values('board','Доска 0077','phuquoc')");
+      await assert.rejects(db.query("insert into equipment(kind,name,location) values('board','Доска 0077','phuquoc')"),
+        (error) => error.code === "23505");
+
+      // У каждой функции одна сигнатура: вызов без p_location не двусмысленный.
+      const overloads = (await db.query(`select proname, count(*)::int as n from pg_proc
+        where proname in ('write_off_subscription','write_off_bonus_minutes','extend_subscription') group by proname`)).rows;
+      assert.equal(overloads.length, 3);
+      for (const o of overloads) assert.equal(o.n, 1, o.proname);
+
+      // Списание: точка из параметра; старый вызов без неё = Нячанг; чужое значение отклоняется.
+      const sub = await subscription();
+      const writeOff = (args) => asRole("service_role", null, `select session_id from write_off_subscription(
+        p_subscription_id => $1, p_minutes => 10, p_date => current_date, p_instructor_id => $2,
+        p_actor_id => $2${args})`, [sub, users.admin]);
+      const pqWrite = (await writeOff(", p_location => 'phuquoc'")).rows[0].session_id;
+      assert.equal(await loc("sessions", pqWrite), "phuquoc");
+      const oldWrite = (await writeOff("")).rows[0].session_id;
+      assert.equal(await loc("sessions", oldWrite), "nhatrang", "старый код без точки");
+      await assert.rejects(writeOff(", p_location => 'hanoi'"), /Укажите точку/);
+      await assert.rejects(writeOff(", p_location => null"), /Укажите точку/);
+
+      // Бонусные минуты: то же правило.
+      await db.query(`insert into referral_rewards(referrer_type,referrer_id,client_id,reward_type,amount,status)
+        values('member',$1,$1,'minutes',30,'confirmed')`, [client]);
+      const bonus = (args) => asRole("service_role", null, `select session_id from write_off_bonus_minutes(
+        p_client_id => $1, p_minutes => 10, p_date => current_date, p_instructor_id => $2,
+        p_actor_id => $2${args})`, [client, users.admin]);
+      assert.equal(await loc("sessions", (await bonus(", p_location => 'phuquoc'")).rows[0].session_id), "phuquoc");
+      assert.equal(await loc("sessions", (await bonus("")).rows[0].session_id), "nhatrang");
+      await assert.rejects(bonus(", p_location => 'hanoi'"), /Укажите точку/);
+
+      // Продление: деньги ложатся в точку продажи продления.
+      const extend = (args) => asRole("service_role", null, `select extend_subscription(
+        p_subscription_id => $1, p_price => 1000000, p_payment_method_id => $2, p_actor_id => $3${args})`,
+        [sub, pm, users.admin]);
+      await extend(", p_location => 'phuquoc'");
+      await extend("");
+      const ext = (await db.query("select location from subscription_extensions where subscription_id=$1 order by created_at, location",
+        [sub])).rows.map((r) => r.location).sort();
+      assert.deepEqual(ext, ["nhatrang", "phuquoc"]);
+      await assert.rejects(extend(", p_location => 'hanoi'"), /Укажите точку/);
+
+      // Функции по-прежнему закрыты для JWT.
+      await assert.rejects(asRole("authenticated", users.admin, `select * from write_off_subscription(
+        p_subscription_id => $1, p_minutes => 10, p_date => current_date, p_instructor_id => $2,
+        p_actor_id => $2, p_location => 'phuquoc')`, [sub, users.admin]), /permission denied/);
+    });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
     if (started) await pg.stop();
