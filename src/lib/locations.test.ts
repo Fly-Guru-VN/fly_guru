@@ -8,6 +8,8 @@ import {
   recordLocation,
   SCHOOL_LOCATIONS,
   withLocation,
+  atLocation,
+  rowLocation,
 } from "./locations";
 
 test("точка по метке: phuquoc* = Фукуок, остальное и пустое = Нячанг", () => {
@@ -80,4 +82,14 @@ test("точки клиента: без повторов, порядок Няч�
   assert.equal(withLocation(both, "nhatrang"), both, "повтор не создаёт новый список");
   assert.deepEqual(withLocation(["nhatrang"], "hanoi"), ["nhatrang"]);
   assert.deepEqual(withLocation([], null), []);
+});
+
+test("точка строки: без колонки Нячанг, фильтр null отдаёт всё", () => {
+  assert.equal(rowLocation({ location: "phuquoc" }), "phuquoc");
+  assert.equal(rowLocation({}), "nhatrang");
+  assert.equal(rowLocation({ location: "hanoi" }), "nhatrang");
+  const rows = [{ id: 1, location: "phuquoc" }, { id: 2, location: "nhatrang" }, { id: 3 }];
+  assert.equal(atLocation(rows, null), rows);
+  assert.deepEqual(atLocation(rows, "phuquoc").map((r) => r.id), [1]);
+  assert.deepEqual(atLocation(rows, "nhatrang").map((r) => r.id), [2, 3]);
 });

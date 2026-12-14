@@ -47,6 +47,9 @@ export interface StaffMember {
   // Аватарка (users.photo_url, публичный бакет avatars). Нет поля = не нужна
   // экрану; null = фото не ставили.
   photoUrl?: string | null;
+  // Точка сотрудника (0077). Нет поля или null = без точки (СММ, «обе
+  // точки»). Нужна котлу абонементов: он делится по точке продажи.
+  location?: SchoolLocation | null;
 }
 
 // Период больничного, обе границы включительно; to = null — болеет сейчас.
@@ -237,7 +240,7 @@ async function loadByRole(
   const roles = Array.isArray(role) ? role : [role];
   const { data, error } = await client
     .from("users")
-    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, photo_url, ${SICK_LEAVES_EMBED}`)
+    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, photo_url, location, ${SICK_LEAVES_EMBED}`)
     .in("role", roles)
     .order("name");
 
@@ -268,6 +271,7 @@ function toMember(r: Record<string, unknown>): StaffMember {
     senior: Boolean(r.senior),
     noSubsShareFrom: (r.no_subs_share_from as string | null) ?? null,
     photoUrl: (r.photo_url as string | null | undefined) ?? null,
+    location: isSchoolLocation(r.location) ? r.location : null,
     sickLeaves: leaves
       .map((l) => ({ id: l.id, from: l.starts_on, to: l.ends_on }))
       .sort((a, b) => (a.from < b.from ? -1 : 1)),

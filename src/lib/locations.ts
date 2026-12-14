@@ -51,6 +51,26 @@ export function withLocation(list: SchoolLocation[], loc: unknown): SchoolLocati
   return SCHOOL_LOCATIONS.filter((l) => l === loc || list.includes(l));
 }
 
+// Точка строки из базы при расчёте денег (0077). Колонка обязательная, так
+// что «нет точки» бывает только у строки, собранной руками (тесты, старые
+// выборки без колонки), и такая строка считается нячангской: до второй точки
+// вся история школы была Нячангом.
+export function rowLocation(row: { location?: unknown }): SchoolLocation {
+  return isSchoolLocation(row.location) ? row.location : "nhatrang";
+}
+
+// Строки одной точки; null = обе точки, список как есть.
+export function atLocation<T extends { location?: unknown }>(
+  rows: T[],
+  location: SchoolLocation | null,
+): T[] {
+  return location ? rows.filter((r) => rowLocation(r) === location) : rows;
+}
+
+// Площадка берёт долю только в Нячанге: Marina Beach 35%. Фукуоку площадка
+// не получает ничего (решение David от 14.12.2026).
+export const VENUE_SHARE_LOCATION: SchoolLocation = "nhatrang";
+
 export const LOCATION_REQUIRED = "Выберите точку: Нячанг или Фукуок.";
 
 // Что передать в поле «Точка» формы новой записи (LocationField). Сотруднику с

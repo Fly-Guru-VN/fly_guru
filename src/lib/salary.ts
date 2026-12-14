@@ -6,6 +6,7 @@ import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import { closeStatus, openStatus } from "@/lib/shiftRules";
 import { onSickLeave, staffOn, subsShareOn, type StaffMember } from "@/lib/staff";
 import { isTour, tourPayFor } from "@/lib/tours";
+import { atLocation, rowLocation, type SchoolLocation } from "@/lib/locations";
 
 // Как школа платит за работу на пляже (пачка правок №9, пак 2 — новые правила
 // от 2026-07-24).
@@ -127,6 +128,7 @@ export function shiftPayStatus(
 interface ShiftRow {
   date: string;
   instructor_id: string;
+  location?: SchoolLocation; // точка смены (0077)
   opened_at: string | null;
   closed_at: string | null;
   bonus_cancelled?: boolean | null;
@@ -139,19 +141,25 @@ interface ShiftRow {
 // концов возвращал пустой список: смены пропадали молча, а вместе с ними —
 // фикс за каждый выход и весь дележ 15% по дням. Ноль в зарплате должен
 // быть фактом, а не последствием сбойного запроса (см. lib/dbError).
+// location: смены одной точки; null = обеих.
 async function loadShifts(
   client: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<ShiftRow[]> {
   const { data, error } = await client
     .from("shifts")
-    .select("date, instructor_id, opened_at, closed_at, bonus_cancelled, bonus_comment")
+    .select("date, instructor_id, location, opened_at, closed_at, bonus_cancelled, bonus_comment")
     .gte("date", range.fromDay)
     .lt("date", range.toDay);
 
   failIfReadError(error, "не удалось прочитать смены");
-  return (data ?? []) as unknown as ShiftRow[];
+  return atLocation((data ?? []) as unknown as ShiftRow[], location);
 }
+
+// Ключ «день и точка»: с двумя точками день дележа это день ОДНОЙ точки
+// (решение David от 14.12.2026). Смена на Фукуоке не делит чеки Нячанга.
+const dayAt = (date: string, location: SchoolLocation) => `${date}|${location}`;
 
 export interface ShiftPayInfo {
   paidCount: number; // выходы, за которые платим
@@ -170,8 +178,9 @@ export async function getShiftPay(
   client: Supabase,
   range: StatsRange,
   crewIds: string[],
+  location: SchoolLocation | null = null,
 ): Promise<Map<string, ShiftPayInfo>> {
-  const shifts = await loadShifts(client, range);
+  const shifts = await loadShifts(client, range, location);
   const allowed = new Set(crewIds);
   const today = vnToday();
 
@@ -259,6 +268,7 @@ function dayCrew(
 
 interface SessionRow {
   date: string;
+  location?: SchoolLocation; // точка занятия (0077)
   amount: number | null;
   agent_commission: number | null;
   instructor_id: string | null;
@@ -298,6 +308,7 @@ interface SessionRow {
 // ровно один — уменьшить долю напарника до честной половины дня.
 export const BOSS_DAY_SHARE_FROM = "2026-09-01"; // раньше — старые правила
 
+// Начальник → дни его выходов, ключом «день|точка» (dayAt).
 function bossDaysFrom(
   shifts: ShiftRow[],
   bossIds: string[],
@@ -308,7 +319,7 @@ function bossDaysFrom(
     if (s.date < BOSS_DAY_SHARE_FROM) continue;
     if (!s.opened_at || !bosses.has(s.instructor_id)) continue;
     const set = days.get(s.instructor_id) ?? new Set<string>();
-    set.add(s.date);
+    set.add(dayAt(s.date, rowLocation(s)));
     days.set(s.instructor_id, set);
   }
   return days;
@@ -330,37 +341,45 @@ function bossDaysFrom(
 // открытая смена больного в дележ не идёт. Открытую смену учитываем как есть:
 // сам инструктор открыть её на больничном не может, а если время выхода руками
 // поставил админ — значит, человек всё-таки работал.
+//
+// Две точки (0077): всё сказанное выше — про день ОДНОЙ точки. База дня
+// Фукуока = чеки Фукуока, делят её открывшие смену на Фукуоке. location =
+// посчитать только одну точку; null = обе, каждая своим дележом.
 export async function getSessionShare(
   client: Supabase,
   range: StatsRange,
   crewIds: string[],
   bossIds: string[] = [],
   isSick: (id: string, day: string) => boolean = () => false,
+  location: SchoolLocation | null = null,
 ): Promise<Map<string, SessionShare>> {
   const [sessionsRes, shifts] = await Promise.all([
     client
       .from("sessions")
-      .select("date, amount, agent_commission, instructor_id, service:services(category, code)")
+      .select(
+        "date, location, amount, agent_commission, instructor_id, service:services(category, code)",
+      )
       .gte("date", range.fromDay)
       .lt("date", range.toDay),
-    loadShifts(client, range),
+    loadShifts(client, range, location),
   ]);
 
   failIfReadError(sessionsRes.error, "не удалось прочитать занятия для расчёта зарплаты");
   const allowed = new Set(crewIds);
-  const sessions = (sessionsRes.data ?? []) as unknown as SessionRow[];
+  const sessions = atLocation((sessionsRes.data ?? []) as unknown as SessionRow[], location);
   // Дни выходов босса считаем ДО базы дня: от них зависит, идут его чеки в
   // дележ или остаются прибылью школы.
   const bossDays = bossDaysFrom(shifts, bossIds);
-  const worksThatDay = (id: string, date: string): boolean =>
-    allowed.has(id) || Boolean(bossDays.get(id)?.has(date));
+  const worksThatDay = (id: string, key: string): boolean =>
+    allowed.has(id) || Boolean(bossDays.get(id)?.has(key));
 
-  // День → база (сессии тех, кто в этот день в составе) и вклад каждого.
+  // День точки → база (сессии тех, кто в этот день в составе) и вклад каждого.
   const dayBase = new Map<string, number>();
   const dayOwn = new Map<string, Map<string, number>>();
   for (const s of sessions) {
     const id = s.instructor_id;
-    if (!id || !worksThatDay(id, s.date)) continue;
+    const key = dayAt(s.date, rowLocation(s));
+    if (!id || !worksThatDay(id, key)) continue;
     // Тур в дележ дня не идёт: за него фикс тому, кто вёз (getTourPay), а
     // если вёз начальник — никому (lib/tours).
     if (isTour(s.service?.category)) continue;
@@ -369,11 +388,11 @@ export async function getSessionShare(
       Number(s.amount ?? 0) - Number(s.agent_commission ?? 0),
     );
     if (net === 0) continue; // списание минут: чека нет, делить нечего
-    dayBase.set(s.date, (dayBase.get(s.date) ?? 0) + net);
-    let own = dayOwn.get(s.date);
+    dayBase.set(key, (dayBase.get(key) ?? 0) + net);
+    let own = dayOwn.get(key);
     if (!own) {
       own = new Map();
-      dayOwn.set(s.date, own);
+      dayOwn.set(key, own);
     }
     own.set(id, (own.get(id) ?? 0) + net);
   }
@@ -383,12 +402,13 @@ export async function getSessionShare(
   const dayOpened = new Map<string, Set<string>>();
   const dayPlanned = new Map<string, Set<string>>();
   for (const s of shifts) {
-    if (!worksThatDay(s.instructor_id, s.date)) continue;
+    const key = dayAt(s.date, rowLocation(s));
+    if (!worksThatDay(s.instructor_id, key)) continue;
     if (!s.opened_at && isSick(s.instructor_id, s.date)) continue;
     const target = s.opened_at ? dayOpened : dayPlanned;
-    const set = target.get(s.date) ?? new Set<string>();
+    const set = target.get(key) ?? new Set<string>();
     set.add(s.instructor_id);
-    target.set(s.date, set);
+    target.set(key, set);
   }
 
   const result = new Map<string, SessionShare>();
@@ -407,8 +427,18 @@ export async function getSessionShare(
     return entry;
   };
 
-  for (const [date, base] of dayBase) {
-    const crew = dayCrew(dayOpened.get(date), dayPlanned.get(date));
+  // Наружу всё по дате: человек за день работает в одной точке, а если вдруг
+  // в двух, его день складывается (база суммой, состав по большему дележу).
+  const noteDay = (entry: SessionShare, date: string, base: number, crew: number) => {
+    const prev = entry.dayInfo.get(date);
+    entry.dayInfo.set(
+      date,
+      prev ? { base: prev.base + base, crew: Math.max(prev.crew, crew) } : { base, crew },
+    );
+  };
+  for (const [key, base] of dayBase) {
+    const date = key.slice(0, key.indexOf("|"));
+    const crew = dayCrew(dayOpened.get(key), dayPlanned.get(key));
     const pay = base * SESSION_RATE;
     if (crew) {
       const each = pay / crew.size;
@@ -417,15 +447,15 @@ export async function getSessionShare(
         entry.amount += each;
         entry.sharedDays += 1;
         entry.byDay.set(date, (entry.byDay.get(date) ?? 0) + each);
-        entry.dayInfo.set(date, { base, crew: crew.size });
+        noteDay(entry, date, base, crew.size);
       }
     } else {
-      for (const [id, net] of dayOwn.get(date) ?? []) {
+      for (const [id, net] of dayOwn.get(key) ?? []) {
         const entry = share(id);
         entry.amount += net * SESSION_RATE;
         entry.ownDays += 1;
         entry.byDay.set(date, (entry.byDay.get(date) ?? 0) + net * SESSION_RATE);
-        entry.dayInfo.set(date, { base: net, crew: 1 });
+        noteDay(entry, date, net, 1);
       }
     }
   }
@@ -448,20 +478,21 @@ export async function getTourPay(
   client: Supabase,
   range: StatsRange,
   crewIds: string[],
+  location: SchoolLocation | null = null,
 ): Promise<Map<string, TourPayInfo>> {
   const { data, error } = await client
     .from("sessions")
-    .select("date, instructor_id, service:services(category, code)")
+    .select("date, location, instructor_id, service:services(category, code)")
     .gte("date", range.fromDay)
     .lt("date", range.toDay);
   failIfReadError(error, "не удалось прочитать туры для расчёта зарплаты");
 
   const allowed = new Set(crewIds);
   const result = new Map<string, TourPayInfo>();
-  for (const s of (data ?? []) as unknown as Omit<
-    SessionRow,
-    "amount" | "agent_commission"
-  >[]) {
+  for (const s of atLocation(
+    (data ?? []) as unknown as Omit<SessionRow, "amount" | "agent_commission">[],
+    location,
+  )) {
     const id = s.instructor_id;
     if (!id || !allowed.has(id) || !isTour(s.service?.category)) continue;
     const pay = tourPayFor(s.service?.code);
@@ -682,6 +713,7 @@ export interface SubsShares {
 }
 
 interface PoolSubRow {
+  location?: SchoolLocation; // точка продажи (0077): чей это котёл
   price: number | null;
   agent_base_cut: number | null; // вычет агента перед процентами (0072)
   paid_at: string | null;
@@ -716,30 +748,38 @@ interface PoolSubRow {
 // его основная работа: долю котла он получает только за дни, когда РЕАЛЬНО
 // открыл смену. Иначе доля инструкторов размывалась бы человеком, который в
 // этот день сидел в офисе и уже получает за него недельный фикс.
+//
+// Две точки (0077, решение David от 14.12.2026): абонемент идёт в котёл
+// ТОЙ точки, где его продали. Инструктор в доле котла своей точки (без точки
+// = Нячанг, как и выплаты), «вторая работа» — за дни своих смен в этой точке.
+// location = посчитать только одну точку; null = обе.
 export async function getSubsShares(
   client: Supabase,
   range: StatsRange,
   staff: StaffMember[],
+  location: SchoolLocation | null = null,
 ): Promise<SubsShares> {
   // Продления (0062) делятся в котёл так же, как проданный абонемент:
   // 15% сменщикам дня оплаты.
-  const [data, shifts] = await Promise.all([
+  const [allSubs, shifts] = await Promise.all([
     loadPaidSubscriptionMoney<PoolSubRow>(
       client,
-      "price, agent_base_cut, paid_at, sold_by",
+      "location, price, agent_base_cut, paid_at, sold_by",
       range,
     ),
-    loadShifts(client, range),
+    loadShifts(client, range, location),
   ]);
+  const data = atLocation(allSubs, location);
 
-  // День → кто в этот день открыл смену. Нужен только «второй работе»: у
-  // инструктора выходной долю котла не отнимает, это его основной оклад.
+  // День точки → кто в этот день открыл там смену. Нужен только «второй
+  // работе»: у инструктора выходной долю котла не отнимает, это его оклад.
   const openedByDay = new Map<string, Set<string>>();
   for (const sh of shifts) {
     if (!sh.opened_at) continue;
-    const set = openedByDay.get(sh.date) ?? new Set<string>();
+    const key = dayAt(sh.date, rowLocation(sh));
+    const set = openedByDay.get(key) ?? new Set<string>();
     set.add(sh.instructor_id);
-    openedByDay.set(sh.date, set);
+    openedByDay.set(key, set);
   }
 
   const byId = new Map(staff.map((m) => [m.id, m]));
@@ -779,7 +819,8 @@ export async function getSubsShares(
     // День оплаты по вьетнамскому времени: paid_at — timestamptz, а «в штате
     // 5-го» считается по местному календарю, а не по UTC.
     const day = vnDay(raw.paid_at);
-    const opened = openedByDay.get(day);
+    const where = rowLocation(raw);
+    const opened = openedByDay.get(dayAt(day, where));
     // Больной в этот день доли не получает: абонемент делят остальные
     // (решение David от 13.10.2026, 0069). Так же — тот, кто работает без доли
     // с абонементов (0070, с 20.10.2026 Руслан): ему только свои выходы.
@@ -787,7 +828,9 @@ export async function getSubsShares(
       (m) =>
         !onSickLeave(m, day) &&
         subsShareOn(m, day) &&
-        (m.role === "instructor" || opened?.has(m.id)),
+        (m.role === "instructor"
+          ? (m.location ?? "nhatrang") === where
+          : Boolean(opened?.has(m.id))),
     );
     if (crew.length === 0) {
       // Делить не с кем. У полевой продажи такого быть не должно (продавец сам

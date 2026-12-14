@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { vnPeriod } from "@/lib/dates";
 import { failIfReadError } from "@/lib/dbError";
+import { atLocation, type SchoolLocation } from "@/lib/locations";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import { MONEY_DATE } from "@/lib/sessions";
 import type { StatsRange } from "@/lib/stats";
@@ -112,36 +113,41 @@ export function buildPaymentBreakdown(payments: PaymentInput[]): PaymentBreakdow
 async function getPeriodPayments(
   supabase: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<PaymentBreakdown> {
   type Row = { payment_methods: { name: string } | null };
   const [sessionsRes, subs] = await Promise.all([
     supabase
       .from("sessions")
-      .select("amount, payment_methods(name), services(category)")
+      .select("location, amount, payment_methods(name), services(category)")
       .gte(MONEY_DATE, range.fromDay)
       .lt(MONEY_DATE, range.toDay)
       .gt("amount", 0),
     // Продления (0062) лежат в той же строке «Абонементы»: это те же деньги.
-    loadPaidSubscriptionMoney<Row & { price: number | null }>(
+    loadPaidSubscriptionMoney<Row & { price: number | null; location?: SchoolLocation }>(
       supabase,
-      "price, payment_methods(name)",
+      "location, price, payment_methods(name)",
       range,
     ),
   ]);
 
   failIfReadError(sessionsRes.error, "не удалось прочитать оплаты занятий");
   const payments: PaymentInput[] = [];
-  for (const r of (sessionsRes.data ?? []) as unknown as (Row & {
-    amount: number | null;
-    services: { category: string } | null;
-  })[]) {
+  for (const r of atLocation(
+    (sessionsRes.data ?? []) as unknown as (Row & {
+      location?: SchoolLocation;
+      amount: number | null;
+      services: { category: string } | null;
+    })[],
+    location,
+  )) {
     payments.push({
       amount: Number(r.amount ?? 0),
       method: r.payment_methods?.name ?? null,
       category: r.services?.category ?? null,
     });
   }
-  for (const r of subs) {
+  for (const r of atLocation(subs, location)) {
     payments.push({
       amount: Number(r.price ?? 0),
       method: r.payment_methods?.name ?? null,
@@ -154,9 +160,11 @@ async function getPeriodPayments(
 
 // Касса одного дня — карточка дня в календаре. Тот же расчёт, чтобы цифры
 // дня и цифры периода не разъезжались.
+// location: касса одной точки (переключатель админа); null = обеих.
 export async function getDayPayments(
   supabase: Supabase,
   date: string,
+  location: SchoolLocation | null = null,
 ): Promise<DayPayments> {
-  return getPeriodPayments(supabase, vnPeriod(date, date));
+  return getPeriodPayments(supabase, vnPeriod(date, date), location);
 }

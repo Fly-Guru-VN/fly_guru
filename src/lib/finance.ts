@@ -13,6 +13,11 @@ import { vnPeriod, vnShiftDays } from "@/lib/dates";
 import { loadAllSessions } from "@/lib/sessions";
 import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
+import {
+  atLocation,
+  VENUE_SHARE_LOCATION,
+  type SchoolLocation,
+} from "@/lib/locations";
 
 // Финансовая модель школы за период — питает вкладку «Расходы».
 //
@@ -68,6 +73,7 @@ import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 interface SessionMoneyRow {
+  location?: SchoolLocation; // точка занятия (0077)
   amount: number | null;
   agent_commission: number | null;
 }
@@ -90,12 +96,13 @@ export function marinaBase(
 
 /** Строка оплаченного абонемента или продления для базы процентов. */
 export interface SubsMoneyRow {
+  location?: SchoolLocation; // точка продажи (0077)
   price: number | null;
   agent_base_cut: number | null;
 }
 
 /** Колонки, которые нужны netSubsBase, — для loadPaidSubscriptionMoney. */
-export const SUBS_MONEY_COLUMNS = "price, agent_base_cut";
+export const SUBS_MONEY_COLUMNS = "location, price, agent_base_cut";
 
 /**
  * База процентов по абонементам: цена минус вычет агента (0072), по каждой
@@ -124,6 +131,7 @@ export function netSessionsBase(
 }
 
 interface SessionWorkRow {
+  location?: SchoolLocation;
   amount: number | null;
   agent_commission: number | null;
   instructor_id: string | null;
@@ -147,13 +155,15 @@ export interface CrmPayout {
 // «Расходы» (там она статья расхода школы), но и «Расчёт месяца» — это такая же
 // выплата человеку, как ЗП инструктора. Ставка и список получателей общие,
 // поэтому цифры на двух вкладках сойтись обязаны.
+// location: 1% с выручки одной точки; null = с обеих (так он и выплачивается).
 export async function getCrmPayout(
   supabase: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<CrmPayout> {
   const [sessions, subs] = await Promise.all([
     // Деньги — по денежной дате (0042).
-    loadAllSessions<SessionMoneyRow>(supabase, "amount, agent_commission", {
+    loadAllSessions<SessionMoneyRow>(supabase, "location, amount, agent_commission", {
       fromDay: range.fromDay,
       toDay: range.toDay,
       by: "money",
@@ -165,7 +175,9 @@ export async function getCrmPayout(
   failIfReadError(sessions.error, "не удалось прочитать занятия для расчёта CRM");
 
   // Комиссию агента вычитаем ДО процента — как у Marina и у инструкторов.
-  const revenue = netSessionsBase(sessions.rows) + netSubsBase(subs);
+  const revenue =
+    netSessionsBase(atLocation(sessions.rows, location)) +
+    netSubsBase(atLocation(subs, location));
   const total = revenue * CRM_RATE;
 
   return {
@@ -247,11 +259,16 @@ export interface Finance {
 // expense_id. Новые выплаты так не делают — выплата и есть расход, — но
 // старые пары в базе остались, и такой расход из прочих трат вычитаем: иначе
 // одна выдача считалась бы дважды.
+//
+// Две точки (0077): выплата штату записана на точку (по точке сотрудника),
+// выплаты агентам точки не имеют и считаются нячангскими: все агенты сейчас
+// работают на Нячанг (решение David от 14.12.2026).
 async function loadCashOut(
   supabase: Supabase,
   range: StatsRange,
   lastDay: string,
   manual: ExpenseRow[],
+  location: SchoolLocation | null,
 ): Promise<{ outStaff: number; outAgents: number; outOther: number }> {
   const sum = (rows: { amount: number | null }[] | null) =>
     (rows ?? []).reduce((s, r) => s + Number(r.amount ?? 0), 0);
@@ -259,7 +276,7 @@ async function loadCashOut(
   const [staffRes, agentRes] = await Promise.all([
     supabase
       .from("salary_payouts")
-      .select("amount, expense_id")
+      .select("location, amount, expense_id")
       .gte("paid_on", range.fromDay)
       .lte("paid_on", lastDay),
     supabase
@@ -275,17 +292,22 @@ async function loadCashOut(
   failIfReadError(staffRes.error, "не удалось прочитать выплаты штату");
   failIfReadError(agentRes.error, "не удалось прочитать выплаты агентам");
 
-  const staffRows = (staffRes.data ?? []) as {
-    amount: number | null;
-    expense_id: string | null;
-  }[];
+  const staffRows = atLocation(
+    (staffRes.data ?? []) as {
+      location?: SchoolLocation;
+      amount: number | null;
+      expense_id: string | null;
+    }[],
+    location,
+  );
+  const agentsHere = !location || location === "nhatrang";
   const linked = new Set(
     staffRows.map((r) => r.expense_id).filter(Boolean) as string[],
   );
 
   return {
     outStaff: sum(staffRows),
-    outAgents: sum(agentRes.data),
+    outAgents: agentsHere ? sum(agentRes.data) : 0,
     outOther: manual
       .filter((e) => !linked.has(e.id))
       .reduce((s, e) => s + e.amount, 0),
@@ -306,6 +328,7 @@ async function loadPaidOut(
   supabase: Supabase,
   range: StatsRange,
   crewIds: string[],
+  location: SchoolLocation | null,
 ): Promise<number> {
   if (crewIds.length === 0) return 0;
 
@@ -318,32 +341,39 @@ async function loadPaidOut(
 
   const { data, error } = await supabase
     .from("salary_payouts")
-    .select("amount")
+    .select("location, amount")
     .in("instructor_id", crewIds)
     .gte("paid_on", range.fromDay)
     .lte("paid_on", lastDayStr);
   failIfReadError(error, "не удалось прочитать выданную зарплату");
-  return sum(data);
+  return sum(
+    atLocation((data ?? []) as { location?: SchoolLocation; amount: number | null }[], location),
+  );
 }
 
+// Две точки (0077): location = деньги одной точки, null = обеих. Marina
+// Beach берёт 35% только с выручки Нячанга, Фукуоку площадка не получает
+// ничего (решение David от 14.12.2026). ЗП считается дележом своей точки
+// (lib/salary), так что «Нячанг» + «Фукуок» = «Все» по каждой строке.
 export async function getFinance(
   supabase: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<Finance> {
   // Два набора занятий, потому что даты у денег и у работы разные (0042):
   //  • moneySessions — что оплачено в этом периоде: выручка школы;
   //  • workSessions — что откатано в этом периоде: с них 15% и комиссии агентов.
   // У занятия без paid_on обе даты совпадают, и наборы одинаковы — как раньше.
-  const [moneySessions, workSessions, subs, agentSubsRes, expensesRes, staff, bosses] =
+  const [moneyAll, workAll, subsAll, agentSubsRes, expensesRes, staff, bosses] =
     await Promise.all([
       loadAllSessions<SessionMoneyRowWithService>(
         supabase,
-        "amount, agent_commission, service:services(category)",
+        "location, amount, agent_commission, service:services(category)",
         { fromDay: range.fromDay, toDay: range.toDay, by: "money" },
       ),
       loadAllSessions<SessionWorkRow>(
         supabase,
-        "amount, agent_commission, instructor_id",
+        "location, amount, agent_commission, instructor_id",
         { fromDay: range.fromDay, toDay: range.toDay },
       ),
       // Продления (0062) — та же продажа абонемента: в выручке и в базе процентов.
@@ -351,14 +381,14 @@ export async function getFinance(
       // Комиссии агентов с абонементов (0072) — по дню оплаты, как и выручка.
       supabase
         .from("subscriptions")
-        .select("agent_commission")
+        .select("location, agent_commission")
         .gt("agent_commission", 0)
         .gte("paid_at", range.fromIso)
         .lt("paid_at", range.toIso),
       supabase
         .from("expenses")
         .select(
-          "id, date, amount, comment, category:expense_categories!category_id(name), author:users!created_by(name)",
+          "id, date, location, amount, comment, category:expense_categories!category_id(name), author:users!created_by(name)",
         )
         .gte("date", range.fromDay)
         .lt("date", range.toDay)
@@ -366,8 +396,11 @@ export async function getFinance(
       loadShiftCrew(supabase),
       loadDayShareBosses(supabase),
     ]);
-  failIfReadError(moneySessions.error, "не удалось прочитать оплаченные занятия");
-  failIfReadError(workSessions.error, "не удалось прочитать проведённые занятия");
+  failIfReadError(moneyAll.error, "не удалось прочитать оплаченные занятия");
+  failIfReadError(workAll.error, "не удалось прочитать проведённые занятия");
+  const moneySessions = { rows: atLocation(moneyAll.rows, location) };
+  const workSessions = { rows: atLocation(workAll.rows, location) };
+  const subs = atLocation(subsAll, location);
   failIfReadError(expensesRes.error, "не удалось прочитать расходы");
   failIfReadError(agentSubsRes.error, "не удалось прочитать комиссии агентов с абонементов");
 
@@ -392,11 +425,11 @@ export async function getFinance(
   // инструкторов нужен ей фильтром, поэтому запрос ждёт staff.
   const [shiftPay, subsShares, instructorPaidOut, sessionShare, tourPay] =
     await Promise.all([
-      getShiftPay(supabase, range, crewIds),
-      getSubsShares(supabase, range, staff),
-      loadPaidOut(supabase, range, crewIds),
-      getSessionShare(supabase, range, crewIds, bossIds, sickChecker(staff)),
-      getTourPay(supabase, range, crewIds),
+      getShiftPay(supabase, range, crewIds, location),
+      getSubsShares(supabase, range, staff, location),
+      loadPaidOut(supabase, range, crewIds, location),
+      getSessionShare(supabase, range, crewIds, bossIds, sickChecker(staff), location),
+      getTourPay(supabase, range, crewIds, location),
     ]);
 
   const sessionsRevenue = moneySessions.rows.reduce(
@@ -414,7 +447,10 @@ export async function getFinance(
   // забирает их «сверху» чека, из прибыли босса это надо вычесть.
   const agentCommissions =
     workSessions.rows.reduce((s, r) => s + Number(r.agent_commission ?? 0), 0) +
-    (agentSubsRes.data ?? []).reduce((s, r) => s + Number(r.agent_commission ?? 0), 0);
+    atLocation(
+      (agentSubsRes.data ?? []) as { location?: SchoolLocation; agent_commission: number | null }[],
+      location,
+    ).reduce((s, r) => s + Number(r.agent_commission ?? 0), 0);
   let instructorShifts = 0;
   let instructorShiftsUnpaid = 0;
   let instructorShiftPay = 0;
@@ -424,7 +460,11 @@ export async function getFinance(
     instructorShiftPay += info.amount;
   }
 
-  const baseForMarina = marinaBase(moneySessions.rows, subsBase);
+  // Площадка только у Нячанга: база Marina — строки Нячанга (у Фукуока ноль).
+  const baseForMarina = marinaBase(
+    atLocation(moneySessions.rows, VENUE_SHARE_LOCATION),
+    netSubsBase(atLocation(subs, VENUE_SHARE_LOCATION)),
+  );
   const marina = baseForMarina * MARINA_RATE;
   // 15% с занятий — не «база × 15%», а СУММА готовых долей полевого состава из
   // дележа дня. Разница появилась вместе с выходами начальника: его чеки в базу
@@ -445,7 +485,10 @@ export async function getFinance(
   const crmCut = percentBase * CRM_RATE;
   const crmEach = crmCut / CRM_PARTNERS.length;
 
-  const manualExpenses = (expensesRes.data ?? []).map((e) => ({
+  const manualExpenses = atLocation(
+    (expensesRes.data ?? []) as (Record<string, unknown> & { location?: SchoolLocation })[],
+    location,
+  ).map((e) => ({
     id: e.id as string,
     date: e.date as string,
     // Категория приходит вложенным объектом из справочника (0016). Её может не
@@ -470,6 +513,7 @@ export async function getFinance(
     range,
     lastDayOfRange.toISOString().slice(0, 10),
     manualExpenses,
+    location,
   );
   const spent = marina + outStaff + outAgents + outOther;
 
@@ -478,7 +522,11 @@ export async function getFinance(
     paidSubsRevenue,
     revenue,
     percentBase,
-    toursRevenue: percentBase - baseForMarina,
+    // Туры считаем сами по себе, а не «база минус база Marina»: с двумя
+    // точками в эту разность попала бы вся выручка Фукуока.
+    toursRevenue: netSessionsBase(
+      moneySessions.rows.filter((r) => isTour(r.service?.category)),
+    ),
     marina,
     paidStaff: outStaff,
     paidAgents: outAgents,

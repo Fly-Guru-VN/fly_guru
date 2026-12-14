@@ -5,6 +5,7 @@ import { loadDayShareBosses, loadShiftCrew, sickChecker } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import { isTour } from "@/lib/tours";
+import { atLocation, VENUE_SHARE_LOCATION, type SchoolLocation } from "@/lib/locations";
 import {
   BOSS_DAY_SHARE_FROM,
   getSessionShare,
@@ -137,6 +138,7 @@ export interface DayReport {
 
 type ShiftRow = {
   instructor_id: string;
+  location?: SchoolLocation;
   opened_at: string | null;
   closed_at: string | null;
   bonus_cancelled?: boolean | null;
@@ -146,14 +148,18 @@ type ShiftRow = {
 // Смены дня. Повтор запроса без bonus_cancelled (0027) убран 16.08.2026:
 // колонка в боевой базе есть, а перечитывание глотало любую ошибку и в отчёте
 // дня молча оказывалось «сегодня никто не работал».
-async function loadDayShifts(admin: Supabase, date: string): Promise<ShiftRow[]> {
+async function loadDayShifts(
+  admin: Supabase,
+  date: string,
+  location: SchoolLocation | null,
+): Promise<ShiftRow[]> {
   const { data, error } = await admin
     .from("shifts")
-    .select("instructor_id, opened_at, closed_at, bonus_cancelled, users!instructor_id(name)")
+    .select("instructor_id, location, opened_at, closed_at, bonus_cancelled, users!instructor_id(name)")
     .eq("date", date);
 
   failIfReadError(error, "не удалось прочитать смены дня");
-  return (data ?? []) as unknown as ShiftRow[];
+  return atLocation((data ?? []) as unknown as ShiftRow[], location);
 }
 
 // meId — чью ЗП показать отдельной строкой.
@@ -162,28 +168,33 @@ async function loadDayShifts(admin: Supabase, date: string): Promise<ShiftRow[]>
 // чужие смены, а отчёт по определению общий. Поэтому сюда передают
 // service-role-клиент (как в дележе 15% — см. lib/salary). Наружу уходят
 // суммы по школе, которые человек и так переписывает в журнал марины.
+//
+// Две точки (0077): location = отчёт одной точки (журнал Marina ведут на её
+// пляже, у Фукуока свой день). 35% площадке только у Нячанга. null = обе.
 export async function getDayReport(
   admin: Supabase,
   date: string,
   meId: string,
+  location: SchoolLocation | null = null,
 ): Promise<DayReport> {
   const range = vnPeriod(date, date);
 
-  const [sessionsRes, subs, shifts, staff, bosses] = await Promise.all([
+  const [sessionsRes, subsAll, shifts, staff, bosses] = await Promise.all([
     admin
       .from("sessions")
       .select(
-        "amount, agent_commission, minutes_used, payment_methods(name), services(code, category)",
+        "location, amount, agent_commission, minutes_used, payment_methods(name), services(code, category)",
       )
       .eq("date", date),
     // Продления (0062) — те же деньги абонемента: с них 35% Марине и котёл.
     loadPaidSubscriptionMoney<{
+      location?: SchoolLocation;
       price: number | null;
       agent_base_cut: number | null;
       sold_by: string | null;
       payment_methods: { name: string } | null;
-    }>(admin, "price, agent_base_cut, sold_by, payment_methods(name)", range),
-    loadDayShifts(admin, date),
+    }>(admin, "location, price, agent_base_cut, sold_by, payment_methods(name)", range),
+    loadDayShifts(admin, date, location),
     loadShiftCrew(admin),
     loadDayShareBosses(admin),
   ]);
@@ -199,13 +210,15 @@ export async function getDayReport(
     date >= BOSS_DAY_SHARE_FROM ? bosses.map((m) => m.id) : [];
 
   type SessionRow = {
+    location?: SchoolLocation;
     amount: number | null;
     agent_commission: number | null;
     minutes_used: number | null;
     payment_methods: { name: string } | null;
     services: { code: string | null; category: string | null } | null;
   };
-  const sessions = (sessionsRes.data ?? []) as unknown as SessionRow[];
+  const sessions = atLocation((sessionsRes.data ?? []) as unknown as SessionRow[], location);
+  const subs = atLocation(subsAll, location);
 
   // Касса дня собирается из тех же строк, что и всё остальное: второй раз в
   // базу за оплатами не ходим (buildPaymentBreakdown считает из готового).
@@ -244,8 +257,12 @@ export async function getDayReport(
   // что и 15% инструкторам и 2% CRM (см. lib/finance). С абонемента снимается
   // вычет агента (0072), без агента он 0. Туры (экскурсии, сафари) — мимо
   // Марины, с них ей не идёт ничего (lib/tours).
+  // Площадка только у Нячанга: у Фукуока строки отфильтруются в ноль.
   const marina =
-    (netSessionsBase(sessions.filter((s) => !isTour(s.services?.category))) + netSubsBase(subs)) *
+    (netSessionsBase(
+      atLocation(sessions, VENUE_SHARE_LOCATION).filter((s) => !isTour(s.services?.category)),
+    ) +
+      netSubsBase(atLocation(subs, VENUE_SHARE_LOCATION))) *
     MARINA_RATE;
 
   // ЗП за день — теми же тремя слагаемыми, что в кабинете и в «Расчёте месяца»
@@ -258,10 +275,10 @@ export async function getDayReport(
   // Заодно цифра дня сходится с «Статистикой» и «Расчётом месяца» — они берут
   // ту же функцию.
   const [shiftPay, sessionShare, subsShares, tourPay] = await Promise.all([
-    getShiftPay(admin, range, crewIds),
-    getSessionShare(admin, range, crewIds, bossIds, sickChecker(staff)),
-    getSubsShares(admin, range, staff),
-    getTourPay(admin, range, crewIds),
+    getShiftPay(admin, range, crewIds, location),
+    getSessionShare(admin, range, crewIds, bossIds, sickChecker(staff), location),
+    getSubsShares(admin, range, staff, location),
+    getTourPay(admin, range, crewIds, location),
   ]);
 
   const crewSet = new Set([...crewIds, ...bossIds]);
