@@ -41,12 +41,24 @@
 
 begin;
 
--- Первый ли это прогон: смотрим до того, как колонки появятся.
-create temp table _0077_run on commit drop as
-select not exists (
+-- Блокировки. Первый накат 14.12 упал с deadlock: миграция брала таблицы по
+-- одной, а живой запрос сайта держал следующую и ждал уже занятую. Поэтому
+-- все таблицы забираем сразу, в начале, одной командой. lock_timeout: если за
+-- 5 секунд таблицы не освободились, миграция падает и откатывается целиком,
+-- а не держит очередь, за которой встал бы весь сайт. Тогда просто запустить
+-- файл ещё раз.
+set local lock_timeout = '5s';
+lock table public.bookings, public.sessions, public.shifts, public.subscriptions,
+  public.subscription_extensions, public.expenses, public.salary_payouts,
+  public.equipment, public.users
+  in access exclusive mode;
+
+-- Первый ли это прогон: смотрим до того, как колонки появятся. Флаг живёт
+-- до конца транзакции (set_config(..., true)), временной таблицы не нужно.
+select set_config('flyguru.m0077_first_run', (not exists (
   select 1 from information_schema.columns
   where table_schema = 'public' and table_name = 'bookings' and column_name = 'location'
-) as first_run;
+))::text, true);
 
 -- ── 1. Поле точки ────────────────────────────────────────────────────────────
 alter table public.bookings add column if not exists location text not null default 'nhatrang'
@@ -82,24 +94,24 @@ comment on column public.users.location is
   'Точка сотрудника: инструктор и механик видят только её. Пусто = видит обе (админ, dev, СММ).';
 
 update public.users set location = 'nhatrang'
-where (select first_run from _0077_run)
+where current_setting('flyguru.m0077_first_run') = 'true'
   and location is null
   and role in ('instructor', 'mechanic');
 
 -- ── 3. Перенос старых данных Фукуока ─────────────────────────────────────────
 update public.bookings set location = 'phuquoc'
-where (select first_run from _0077_run)
+where current_setting('flyguru.m0077_first_run') = 'true'
   and lower(trim(src)) like 'phuquoc%';
 
 update public.sessions s set location = 'phuquoc'
 from public.bookings b
-where (select first_run from _0077_run)
+where current_setting('flyguru.m0077_first_run') = 'true'
   and b.session_id = s.id
   and b.location = 'phuquoc';
 
 update public.subscriptions su set location = 'phuquoc'
 from public.bookings b
-where (select first_run from _0077_run)
+where current_setting('flyguru.m0077_first_run') = 'true'
   and b.subscription_id = su.id
   and b.location = 'phuquoc';
 
