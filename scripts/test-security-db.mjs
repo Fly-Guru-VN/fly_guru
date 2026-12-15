@@ -83,20 +83,20 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
 
     await t.test("JWT сотрудников не может писать занятия, заявки механика и расходы напрямую", async () => {
       await assert.rejects(asRole("authenticated", users.instructor,
-        "insert into sessions(date,amount,instructor_id,created_by) values(current_date,0,$1,$1)", [users.instructor]), /row-level security/);
+        "insert into sessions(date,amount,instructor_id,created_by,location) values(current_date,0,$1,$1,'nhatrang')", [users.instructor]), /row-level security/);
       await assert.rejects(asRole("authenticated", users.mechanic,
-        "insert into bookings(client_name,phone) values('Подмена','123456789')"), /row-level security/);
+        "insert into bookings(client_name,phone,location) values('Подмена','123456789','nhatrang')"), /row-level security/);
       for (const role of ["instructor", "mechanic", "smm"]) {
         await assert.rejects(asRole("authenticated", users[role],
-          "insert into expenses(date,amount,created_by) values(current_date,100,$1)", [users[role]]), /row-level security/);
+          "insert into expenses(date,amount,created_by,location) values(current_date,100,$1,'nhatrang')", [users[role]]), /row-level security/);
         const id = randomUUID();
-        await asRole("service_role", null, "insert into expenses(id,date,amount,created_by) values($1,current_date,100,$2)", [id, users[role]]);
+        await asRole("service_role", null, "insert into expenses(id,date,amount,created_by,location) values($1,current_date,100,$2,'nhatrang')", [id, users[role]]);
         assert.equal((await asRole("authenticated", users[role], "delete from expenses where id=$1", [id])).rowCount, 0);
       }
-      await asRole("authenticated", users.admin, "insert into expenses(date,amount) values(current_date,1)");
-      await assert.rejects(db.query("insert into expenses(date,amount) values(current_date,-1)"), /expenses_amount_positive/);
-      await assert.rejects(db.query("insert into sessions(date,minutes_used) values(current_date,-10)"), /sessions_minutes_positive/);
-      await assert.rejects(db.query("insert into sessions(date,amount) values(current_date,-1)"), /sessions_amount_nonnegative/);
+      await asRole("authenticated", users.admin, "insert into expenses(date,amount,location) values(current_date,1,'nhatrang')");
+      await assert.rejects(db.query("insert into expenses(date,amount,location) values(current_date,-1,'nhatrang')"), /expenses_amount_positive/);
+      await assert.rejects(db.query("insert into sessions(date,minutes_used,location) values(current_date,-10,'nhatrang')"), /sessions_minutes_positive/);
+      await assert.rejects(db.query("insert into sessions(date,amount,location) values(current_date,-1,'nhatrang')"), /sessions_amount_nonnegative/);
     });
 
     await t.test("полный телефон: форматирование, разные страны, дубликаты, больше 1000 клиентов", async () => {
@@ -118,13 +118,13 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
 
     async function subscription(minutes = 60, status = "active", expired = false) {
       const id = randomUUID();
-      await db.query(`insert into subscriptions(id,client_id,total_minutes,status,expires_at)
-        values($1,$2,$3,$4, now() + case when $5 then interval '-1 day' else interval '1 day' end)`,
+      await db.query(`insert into subscriptions(id,client_id,total_minutes,status,expires_at,location)
+        values($1,$2,$3,$4, now() + case when $5 then interval '-1 day' else interval '1 day' end,'nhatrang')`,
       [id, clientId, minutes, status, expired]);
       return id;
     }
     const debitSql = `select * from write_off_subscription($1,$2,
-      timezone('Asia/Ho_Chi_Minh',now())::date,$3,$4,null)`;
+      timezone('Asia/Ho_Chi_Minh',now())::date,$3,$4,null,'nhatrang')`;
     const debitArgs = (id, minutes, actor = users.instructor) => [id, minutes, actor, actor];
 
     await t.test("списание отклоняет истёкшие, отменённые и исчерпанные абонементы", async () => {
@@ -197,9 +197,9 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
       assert.deepEqual(cascade.rows, [], "ни одна ссылка на users не должна быть on delete cascade");
 
       const history = {
-        "смена": "insert into shifts(instructor_id,date) values($1,current_date)",
-        "выплата": `insert into salary_payouts(instructor_id,period_from,period_to,amount,paid_on)
-          values($1,current_date-7,current_date-1,1,current_date)`,
+        "смена": "insert into shifts(instructor_id,date,location) values($1,current_date,'nhatrang')",
+        "выплата": `insert into salary_payouts(instructor_id,period_from,period_to,amount,paid_on,location)
+          values($1,current_date-7,current_date-1,1,current_date,'nhatrang')`,
         "больничный": "insert into sick_leaves(user_id,starts_on) values($1,current_date)",
         "агентская карточка": "insert into agents(user_id,ref_code) values($1,'T0074')",
       };
@@ -224,13 +224,13 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
       await db.query("begin");
       try {
         // Заявка из кабинета: согласия нет, все три поля пустые.
-        await db.query("insert into bookings(client_name,phone) values('0075','0901234567')");
+        await db.query("insert into bookings(client_name,phone,location) values('0075','0901234567','nhatrang')");
         // Заявка с сайта: время и обе версии.
-        await db.query(`insert into bookings(client_name,phone,consent_at,privacy_version,terms_version)
-          values('0075','0901234567',now(),'1.0','1.0')`);
+        await db.query(`insert into bookings(client_name,phone,consent_at,privacy_version,terms_version,location)
+          values('0075','0901234567',now(),'1.0','1.0','nhatrang')`);
         await db.query("savepoint s");
         await assert.rejects(
-          db.query("insert into bookings(client_name,phone,consent_at) values('0075','0901234567',now())"),
+          db.query("insert into bookings(client_name,phone,consent_at,location) values('0075','0901234567',now(),'nhatrang')"),
           (error) => error.code === "23514", "время без версий должно упасть с 23514");
         await db.query("rollback to savepoint s");
       } finally { await db.query("rollback"); }
@@ -244,10 +244,10 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
       // sold/exp — смещения от now() в SQL-интервалах.
       async function sub(status, sold, exp, minutes = 60, used = 0) {
         const id = randomUUID();
-        await db.query(`insert into subscriptions(id,client_id,total_minutes,status,sold_at,expires_at)
-          values($1,$2,$3,$4,now() + $5::interval, now() + $6::interval)`, [id, client, minutes, status, sold, exp]);
-        if (used) await db.query(`insert into sessions(client_id,subscription_id,minutes_used,amount,date)
-          values($1,$2,$3,0,current_date)`, [client, id, used]);
+        await db.query(`insert into subscriptions(id,client_id,total_minutes,status,sold_at,expires_at,location)
+          values($1,$2,$3,$4,now() + $5::interval, now() + $6::interval,'nhatrang')`, [id, client, minutes, status, sold, exp]);
+        if (used) await db.query(`insert into sessions(client_id,subscription_id,minutes_used,amount,date,location)
+          values($1,$2,$3,0,current_date,'nhatrang')`, [client, id, used]);
         return id;
       }
       const state = async (id) => (await db.query(
@@ -263,8 +263,8 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
         newRule: await sub("active", "0 days", "6 months"),
       };
       // Платное продление: срок в базе = продажа + 3 + 3 месяца.
-      await db.query(`insert into subscription_extensions(subscription_id,price,payment_method_id,sold_by,expires_before,expires_after)
-        values($1,1000000,$2,$3,now(),now())`, [subs.extended, pm, users.admin]);
+      await db.query(`insert into subscription_extensions(subscription_id,price,payment_method_id,sold_by,expires_before,expires_after,location)
+        values($1,1000000,$2,$3,now(),now(),'nhatrang')`, [subs.extended, pm, users.admin]);
       const before = {};
       for (const [k, id] of Object.entries(subs)) before[k] = await state(id);
 
@@ -461,6 +461,65 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
       await assert.rejects(asRole("authenticated", users.admin, `select * from write_off_subscription(
         p_subscription_id => $1, p_minutes => 10, p_date => current_date, p_instructor_id => $2,
         p_actor_id => $2, p_location => 'phuquoc')`, [sub, users.admin]), /permission denied/);
+    });
+
+    await t.test("0078: без умолчания точки запись без неё падает, функции требуют точку", async () => {
+      const tables = ["bookings", "sessions", "shifts", "subscriptions", "subscription_extensions",
+        "expenses", "salary_payouts", "equipment"];
+      // Тест 0077 выше вернул временные умолчания: проверяем ровно переход 0077 → 0078.
+      const file = await readFile(new URL("../supabase/migrations/0078_locations_no_default.sql", import.meta.url), "utf8");
+      await db.query(file);
+      await db.query(file); // повторный прогон безопасен
+      for (const tbl of tables) {
+        const col = (await db.query(`select column_default, is_nullable from information_schema.columns
+          where table_schema='public' and table_name=$1 and column_name='location'`, [tbl])).rows[0];
+        assert.equal(col.column_default, null, `${tbl}: умолчания нет`);
+        assert.equal(col.is_nullable, "NO", `${tbl}: not null остался`);
+      }
+      await assert.rejects(db.query("insert into bookings(client_name,phone) values('0078','0901234567')"),
+        (error) => error.code === "23502", "заявка без точки");
+      await assert.rejects(db.query("insert into expenses(date,amount) values(current_date,1)"),
+        (error) => error.code === "23502", "расход без точки");
+
+      const overloads = (await db.query(`select proname, count(*)::int as n from pg_proc
+        where proname in ('write_off_subscription','write_off_bonus_minutes','extend_subscription') group by proname`)).rows;
+      assert.equal(overloads.length, 3);
+      for (const o of overloads) assert.equal(o.n, 1, o.proname);
+
+      const client = randomUUID();
+      await db.query("insert into clients(id,name,source) values($1,'0078','offline')", [client]);
+      const pm = (await db.query("insert into payment_methods(name) values('0078') returning id")).rows[0].id;
+      const sub = randomUUID();
+      await db.query(`insert into subscriptions(id,client_id,total_minutes,status,sold_at,expires_at,location)
+        values($1,$2,120,'active',now(),now() + interval '6 months','phuquoc')`, [sub, client]);
+      const loc = async (tbl, id) => (await db.query(`select location from ${tbl} where id=$1`, [id])).rows[0].location;
+
+      const writeOff = (args) => asRole("service_role", null, `select session_id from write_off_subscription(
+        p_subscription_id => $1, p_minutes => 10, p_date => current_date, p_instructor_id => $2,
+        p_actor_id => $2${args})`, [sub, users.admin]);
+      await assert.rejects(writeOff(""), /Укажите точку/, "списание без точки больше не уходит в Нячанг");
+      assert.equal(await loc("sessions", (await writeOff(", p_location => 'phuquoc'")).rows[0].session_id), "phuquoc");
+
+      await db.query(`insert into referral_rewards(referrer_type,referrer_id,client_id,reward_type,amount,status)
+        values('member',$1,$1,'minutes',30,'confirmed')`, [client]);
+      const bonus = (args) => asRole("service_role", null, `select session_id from write_off_bonus_minutes(
+        p_client_id => $1, p_minutes => 10, p_date => current_date, p_instructor_id => $2,
+        p_actor_id => $2${args})`, [client, users.admin]);
+      await assert.rejects(bonus(""), /Укажите точку/);
+      assert.equal(await loc("sessions", (await bonus(", p_location => 'nhatrang'")).rows[0].session_id), "nhatrang");
+
+      const extend = (args) => asRole("service_role", null, `select extend_subscription(
+        p_subscription_id => $1, p_price => 1000000, p_payment_method_id => $2, p_actor_id => $3${args})`,
+        [sub, pm, users.admin]);
+      await assert.rejects(extend(""), /Укажите точку/);
+      await extend(", p_location => 'phuquoc'");
+
+      // Права те же: JWT по-прежнему не может вызвать функции напрямую.
+      for (const fn of ["write_off_subscription", "write_off_bonus_minutes", "extend_subscription"]) {
+        const ok = (await db.query(`select has_function_privilege('authenticated', p.oid, 'execute') as a,
+          has_function_privilege('service_role', p.oid, 'execute') as s from pg_proc p where proname=$1`, [fn])).rows[0];
+        assert.deepEqual(ok, { a: false, s: true }, fn);
+      }
     });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
