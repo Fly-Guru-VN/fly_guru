@@ -2987,8 +2987,9 @@ export async function createCertificateAction(
 ): Promise<ActionState> {
   const author = await requireAdmin();
 
-  // client_name и phone это покупатель, recipient_name тот, кому дарят (0080):
-  // его имя печатается в рамке «Кому». Не знают заранее, остаётся пустым.
+  // recipient_name тот, кому дарят (0080): его имя печатается в рамке «Кому»,
+  // поэтому обязательно. client_name и phone это покупатель, знают его не
+  // всегда, оба необязательны (0081, решение David 15.12.2026).
   const clientName = String(formData.get("clientName") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim();
   const recipientName = String(formData.get("recipientName") ?? "").trim().slice(0, 120);
@@ -2998,16 +2999,17 @@ export async function createCertificateAction(
   // пустым — тогда придумываем сами.
   const code = normalizeCertificateCode(formData.get("code")) || randomCertificateCode();
 
-  if (!clientName) return { error: "Укажите покупателя." };
-  if (!isValidPhone(phone)) return { error: PHONE_ERROR };
+  if (!recipientName) return { error: "Укажите, кому сертификат." };
+  // Телефон не обязателен, но если вписали, он должен быть похож на телефон.
+  if (phone && !isValidPhone(phone)) return { error: PHONE_ERROR };
   if (!serviceId) return { error: "Выберите услугу." };
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("certificates").insert({
     code,
-    client_name: clientName,
-    phone: phoneDigits(phone) || phone,
-    recipient_name: recipientName || null,
+    client_name: clientName || null,
+    phone: phone ? phoneDigits(phone) || phone : null,
+    recipient_name: recipientName,
     service_id: serviceId,
     created_by: author.id,
     note: note || null,

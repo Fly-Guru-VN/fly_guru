@@ -28,8 +28,9 @@ import { CertificateCreateForm } from "./CertificateCreateForm";
 interface Row {
   id: string;
   code: string;
-  client_name: string;
-  phone: string;
+  // Покупатель необязателен (0081), получателя нет у сертификатов до 0080.
+  client_name: string | null;
+  phone: string | null;
   recipient_name: string | null;
   issued_at: string;
   expires_at: string;
@@ -102,6 +103,13 @@ export async function CertificatesScreen() {
           // номером гостю всё равно не пригодится, а путаницу создаст.
           const printable =
             status === "active" && certificateTemplateFor(row.services?.code) !== null;
+          // Главное в карточке: кому сертификат (решение David 15.12.2026).
+          // У старых, до 0080, получателя нет: тогда наверху «На чьё имя»
+          // из старой формы, это и было имя, на которое его выписали.
+          const headline = row.recipient_name ?? row.client_name;
+          const buyer = row.recipient_name
+            ? [row.client_name, row.phone].filter(Boolean).join(" · ")
+            : row.phone;
           return (
             <div
               key={row.id}
@@ -109,7 +117,10 @@ export async function CertificatesScreen() {
                 status === "active" ? "" : "opacity-70"
               }`}
             >
-              <div className="flex flex-wrap items-center gap-2">
+              <p className="break-words text-lg font-extrabold uppercase tracking-wide">
+                {headline ?? "Получатель не указан"}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <p className="font-bold">{formatCertificateCode(row.code)}</p>
                 <span
                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${STATUS_CLASS[status]}`}
@@ -121,12 +132,11 @@ export async function CertificatesScreen() {
               <p className="mt-1 text-sm">
                 {row.services?.name ?? "услуга удалена"}
               </p>
-              {row.recipient_name && (
-                <p className="mt-1 text-xs text-muted">кому: {row.recipient_name}</p>
+              {buyer && (
+                <p className="mt-1 text-xs text-muted">
+                  {row.recipient_name ? "покупатель" : "телефон"}: {buyer}
+                </p>
               )}
-              <p className="mt-1 text-xs text-muted">
-                покупатель: {row.client_name} · {row.phone}
-              </p>
               <p className="mt-1 text-xs text-muted">
                 выдан {dayLabel(momentDay(row.issued_at))} · действует до{" "}
                 {dayLabel(momentDay(row.expires_at))}
