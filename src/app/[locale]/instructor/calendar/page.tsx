@@ -8,6 +8,7 @@ import { CalendarDayCell } from "@/components/cabinet/CalendarDayCell";
 import { CalMonthNav, resolveCalYm } from "@/components/cabinet/CalMonthNav";
 import { DayModal } from "@/components/cabinet/DayModal";
 import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
+import { viewLocation } from "@/lib/viewLocation";
 import { ShiftPhotos } from "@/components/cabinet/ShiftPhotos";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 
@@ -29,7 +30,9 @@ export default async function InstructorCalendarPage({
   if (!user) return null; // layout уже средиректил бы; страховка для типов
 
   const supabase = await createClient();
-  const cal = await getMonthCalendar(supabase, ym);
+  // Сотрудник с точкой видит смены и заявки только своей точки; без точки — обе.
+  const view = await viewLocation(user);
+  const cal = await getMonthCalendar(supabase, ym, view);
 
   const selected =
     d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d.startsWith(ym) ? d : undefined;
@@ -161,7 +164,7 @@ export default async function InstructorCalendarPage({
                     <span className="min-w-0">
                       {b.time ?? "—"} · {b.clientName}
                     </span>
-                    {b.phuQuoc && <PhuQuocBadge />}
+                    {!view && b.phuQuoc && <PhuQuocBadge />}
                   </p>
                   {(b.serviceName || b.acceptedName) && (
                     <p className="text-xs text-muted">

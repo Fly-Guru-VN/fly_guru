@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vnToday } from "@/lib/dates";
 import { getDayReport } from "@/lib/dayReport";
+import { getShiftForDay } from "@/lib/shifts";
 import { TodayBoard, type TodayBooking } from "@/components/cabinet/TodayBoard";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 
@@ -22,17 +23,23 @@ export default async function InstructorTodayPage() {
 
   const today = vnToday();
   const supabase = await createClient();
+  // Точка дня: где сегодня смена, без смены — точка сотрудника. Сводка и
+  // заявки только её; у сотрудника без точки и без смены — обе точки.
+  const shift = await getShiftForDay(supabase, user.id, today);
+  const location = shift?.location ?? user.location ?? null;
+  let bookingsQuery = supabase
+    .from("bookings")
+    .select("id, client_name, scheduled_time, services(name), accepted:users!accepted_by(name)")
+    .eq("status", "confirmed")
+    .eq("preferred_date", today);
+  if (location) bookingsQuery = bookingsQuery.eq("location", location);
 
   // Отчёт — под service-role: сводка по всей школе, а инструктору RLS отдаёт
   // только его сессии и его смены (та же причина, что в отчёте для журнала).
   // Заявки читаем обычным клиентом — их инструктор видит и так.
   const [report, bookingsRes] = await Promise.all([
-    getDayReport(createAdminClient(), today, user.id),
-    supabase
-      .from("bookings")
-      .select("id, client_name, scheduled_time, services(name), accepted:users!accepted_by(name)")
-      .eq("status", "confirmed")
-      .eq("preferred_date", today)
+    getDayReport(createAdminClient(), today, user.id, location),
+    bookingsQuery
       .order("scheduled_time", { ascending: true, nullsFirst: false })
       .limit(30),
   ]);

@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { channelLabel } from "@/lib/channels";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAppUser, isAdminLike } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
 import { vnPeriod, vnToday, vnWeekToDate } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getActiveDict } from "@/lib/dictionaries";
@@ -270,17 +271,22 @@ export default async function InstructorSessionsPage({
 
   const supabase = await createClient();
   const paymentMethods = await getActiveDict(supabase, "payment_methods");
+  // Сотрудник с точкой видит занятия только своей точки (этап 6); свои
+  // записи он и так делает только в неё.
+  const view = await viewLocation(user);
+  let sessionsQuery = createAdminClient()
+    .from("sessions")
+    .select(
+      "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, created_at, clients(name), services(name, category), instructor:users!instructor_id(name), payment:payment_methods(name)",
+    );
+  if (view) sessionsQuery = sessionsQuery.eq("location", view);
   const [sessionsRes, servicesRes] = await Promise.all([
     // Читаем service-role клиентом: RLS отдаёт инструктору только его сессии
     // (плюс чужие списания минут — они нужны для остатка абонемента), а список
     // теперь общий. Наружу уходит ровно то, что и так видно у админа: клиент,
     // услуга, сумма, кто внёс. Правку сервер по-прежнему пускает только к
     // своим записям.
-    createAdminClient()
-      .from("sessions")
-      .select(
-        "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, created_at, clients(name), services(name, category), instructor:users!instructor_id(name), payment:payment_methods(name)",
-      )
+    sessionsQuery
       .gte("date", range.fromDay)
       .lt("date", range.toDay)
       .order("date", { ascending: false })

@@ -8,6 +8,7 @@ import { BookingsBadgeRefresh } from "@/components/BookingsBadgeRefresh";
 import { AdminViewBanner } from "@/components/cabinet/AdminViewBanner";
 import { ToastHost } from "@/components/cabinet/Toast";
 import { Sidebar } from "./Sidebar";
+import { viewLocation } from "@/lib/viewLocation";
 
 export const metadata: Metadata = {
   title: "Кабинет инструктора",
@@ -29,6 +30,14 @@ export default async function InstructorLayout({
   // записей (красный счётчик). Раньше считались на главном экране.
   const supabase = await createClient();
   const month = vnCurrentMonth();
+  // Бейдж свободных заявок — той же точки, что и список «Заявки».
+  const view = await viewLocation(user);
+  let freeQuery = supabase
+    .from("bookings")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "confirmed")
+    .is("accepted_by", null);
+  if (view) freeQuery = freeQuery.eq("location", view);
   const [stats, { count }] = await Promise.all([
     getInstructorStats(
       supabase,
@@ -40,11 +49,7 @@ export default async function InstructorLayout({
       // уходит только итоговая сумма). Та же цифра, что на «Статистике».
       createAdminClient(),
     ),
-    supabase
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "confirmed")
-      .is("accepted_by", null),
+    freeQuery,
   ]);
   const activeCount = count ?? 0;
 

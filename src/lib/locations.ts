@@ -71,6 +71,11 @@ export function atLocation<T extends { location?: unknown }>(
 // не получает ничего (решение David от 14.12.2026).
 export const VENUE_SHARE_LOCATION: SchoolLocation = "nhatrang";
 
+// Берёт ли площадка долю с денег этой точки; null (обе точки) = да.
+export function hasVenueShare(location: SchoolLocation | null): boolean {
+  return !location || location === VENUE_SHARE_LOCATION;
+}
+
 export const LOCATION_REQUIRED = "Выберите точку: Нячанг или Фукуок.";
 
 // Что передать в поле «Точка» формы новой записи (LocationField). Сотруднику с

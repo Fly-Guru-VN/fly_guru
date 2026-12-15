@@ -323,7 +323,12 @@ export async function getInstructorStats(
   );
   const unpaid = subRows.filter((s) => !s.paid_at);
 
-  const subsPool = subsShares.pool;
+  // Котёл и «делится на N» — точки инструктора: у каждой точки котёл свой.
+  // У сотрудника без точки (СММ, админ) — по обеим, как было.
+  const myLocation = staff.find((m) => m.id === instructorId)?.location ?? null;
+  const subsPool = myLocation
+    ? (subsShares.poolByLocation.get(myLocation) ?? 0)
+    : subsShares.pool;
 
   // Сменные деньги идут полевому составу: инструктору и СММщику, вышедшему на
   // пляж. У босса и механика все три слагаемых — нули.
@@ -361,7 +366,11 @@ export async function getInstructorStats(
     // «Котёл делится на N» — справка в кабинете. Считаем только действующих
     // инструкторов: СММщик берёт долю лишь за дни своих смен, ставить его в
     // знаменатель каждый день значило бы занижать чужую долю на экране.
-    instructorsCount: activeStaff(staff).filter((m) => m.role === "instructor").length,
+    instructorsCount: activeStaff(staff).filter(
+      (m) =>
+        m.role === "instructor" &&
+        (!myLocation || (m.location ?? "nhatrang") === myLocation),
+    ).length,
     sharedSubsCount: isCrew ? (subsShares.sharedCount.get(instructorId) ?? 0) : 0,
     paidSubsCount: paidInRange.length,
     unpaidSubsCount: unpaid.length,

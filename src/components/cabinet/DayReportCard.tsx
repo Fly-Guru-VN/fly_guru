@@ -1,6 +1,7 @@
 import { vnd } from "@/lib/stats";
 import { MARINA_RATE } from "@/lib/finance";
 import type { DayReport } from "@/lib/dayReport";
+import { LOCATION_LABELS, hasVenueShare } from "@/lib/locations";
 
 // Отчёт за день — то, что инструктор вечером переписывает в журнал Marina Beach
 // (пачка №15, п.1). Показывается только на закрытой смене, поэтому и выглядит
@@ -48,13 +49,19 @@ export function DayReportCard({ report }: { report: DayReport }) {
     month: "long",
     timeZone: "UTC",
   }).format(new Date(`${report.date}T00:00:00Z`));
+  // Журнал и доля площадки есть только у Нячанга (Marina Beach). Отчёт
+  // Фукуока — та же сводка точки, без строки «Марине».
+  const venue = hasVenueShare(report.location);
+  const where = report.location ? LOCATION_LABELS[report.location] : null;
 
   return (
     <section className="rounded-2xl border-2 border-primary/40 bg-primary/5 p-4">
-      <h2 className="font-bold">Отчёт за день — для журнала Марины</h2>
+      <h2 className="font-bold">
+        {venue ? "Отчёт за день — для журнала Марины" : `Отчёт за день · ${where}`}
+      </h2>
       <p className="mt-0.5 text-xs text-muted">
-        {dateLabel} · вся школа за день, включая занятия напарника. Переписывайте
-        сверху вниз.
+        {dateLabel} · {where ? `вся точка ${where}` : "вся школа"} за день, включая
+        занятия напарника. Переписывайте сверху вниз.
       </p>
 
       {/* Услуги по типажам */}
@@ -98,18 +105,20 @@ export function DayReportCard({ report }: { report: DayReport }) {
         <div className="border-t border-line/60 pt-1">
           <Row label="Выручка за день" value={vnd(report.revenue)} strong />
         </div>
-        <Row
-          label="Марине"
-          value={vnd(report.marina)}
-          hint={`${Math.round(MARINA_RATE * 100)}% с выручки без комиссий агентов и туров`}
-          strong
-          tone="primary"
-        />
+        {venue && (
+          <Row
+            label="Марине"
+            value={vnd(report.marina)}
+            hint={`${Math.round(MARINA_RATE * 100)}% с выручки без комиссий агентов и туров`}
+            strong
+            tone="primary"
+          />
+        )}
         <div className="border-t border-line/60 pt-1">
           <Row
             label="Прибыль до ЗП"
             value={vnd(report.profitBeforePay)}
-            hint="выручка минус марина"
+            hint={venue ? "выручка минус марина" : "площадке доли нет"}
             strong
           />
         </div>
@@ -131,7 +140,7 @@ export function DayReportCard({ report }: { report: DayReport }) {
           <Row
             label="Прибыль после ЗП"
             value={vnd(report.profitAfterPay)}
-            hint="выручка минус марина и минус ЗП"
+            hint={venue ? "выручка минус марина и минус ЗП" : "выручка минус ЗП"}
             strong
           />
         </div>

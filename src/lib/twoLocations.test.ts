@@ -160,6 +160,9 @@ test("котёл абонементов делится в точке прода�
   assert.equal(all.shares.get("b"), 450_000);
   assert.equal(all.shares.get("c"), 450_000);
   assert.equal(all.shares.get("s"), 450_000);
+  // Справка «котёл X» в кабинете берёт котёл своей точки.
+  assert.equal(all.poolByLocation.get("nhatrang"), 900_000);
+  assert.equal(all.poolByLocation.get("phuquoc"), 900_000);
 
   const nt = await getSubsShares(db(), range, crew, "nhatrang");
   assert.equal(nt.pool, 900_000);
@@ -243,6 +246,8 @@ test("отчёт дня и касса дня одной точки", async () =>
   assert.deepEqual(pq.crew.map((m) => m.id).sort(), ["c", "s"]);
   // c: 75 000 (15% дня) + 300 000 (выход) + 450 000 (котёл).
   assert.equal(pq.mySalary, 825_000);
+  // Карточка отчёта по этой точке прячет строку «Марине».
+  assert.equal(pq.location, "phuquoc");
 
   const nt = await getDayReport(db(), DAY, "a", "nhatrang");
   assert.equal(nt.marina, 8_000_000 * MARINA_RATE);

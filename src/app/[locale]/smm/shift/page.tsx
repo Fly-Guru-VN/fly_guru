@@ -38,7 +38,7 @@ export default async function SmmShiftPage() {
   // Отчёт дня для журнала Марины — та же награда за закрытую смену, что у
   // инструктора. service-role: сводка по всей школе.
   const report = shift?.closedAt
-    ? await getDayReport(createAdminClient(), today, user.id)
+    ? await getDayReport(createAdminClient(), today, user.id, shift.location)
     : null;
 
   return (

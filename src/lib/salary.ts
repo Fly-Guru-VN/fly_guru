@@ -697,6 +697,8 @@ export function getMonthlyFixedPay(
 }
 
 export interface SubsShares {
+  /** Котёл каждой точки отдельно (0077): у точки он свой. Сумма = pool. */
+  poolByLocation: Map<SchoolLocation, number>;
   pool: number; // весь котёл периода: 15% с абонементов, которые делятся
   shares: Map<string, number>; // инструктор → его доля
   soldCount: Map<string, number>; // инструктор → сколько продал сам (справка)
@@ -787,7 +789,12 @@ export async function getSubsShares(
   const soldCount = new Map<string, number>();
   const sharedCount = new Map<string, number>();
   const sharesByDay = new Map<string, Map<string, number>>();
+  const poolByLocation = new Map<SchoolLocation, number>();
   let pool = 0;
+  const addPool = (where: SchoolLocation, cut: number) => {
+    pool += cut;
+    poolByLocation.set(where, (poolByLocation.get(where) ?? 0) + cut);
+  };
 
   // Деньги и счётчик абонементов идут вместе: каждый раз, когда человеку падает
   // доля, ему же засчитывается ещё один абонемент в знаменатель объяснения.
@@ -839,15 +846,15 @@ export async function getSubsShares(
       // просто не делим: отдать её ему же значит записать боссу долю котла.
       // Продавцу без доли с абонементов (0070) её тоже не отдаём.
       if (fromCrew && subsShareOn(byId.get(seller)!, day)) {
-        pool += cut;
+        addPool(where, cut);
         add(seller, cut, day);
       }
       continue;
     }
-    pool += cut;
+    addPool(where, cut);
     const each = cut / crew.length;
     for (const m of crew) add(m.id, each, day);
   }
 
-  return { pool, shares, soldCount, sharedCount, sharesByDay };
+  return { pool, poolByLocation, shares, soldCount, sharedCount, sharesByDay };
 }

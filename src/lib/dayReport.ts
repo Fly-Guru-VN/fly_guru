@@ -134,6 +134,7 @@ export interface DayReport {
   crewSalary: number; // ЗП всей смены за день
   profitAfterPay: number; // выручка − марина − ЗП смены
   pendingShifts: number; // сколько выходов ещё не закрыто (суммы подрастут)
+  location: SchoolLocation | null; // точка отчёта; null = обе
 }
 
 type ShiftRow = {
@@ -363,5 +364,6 @@ export async function getDayReport(
     crewSalary,
     profitAfterPay: revenue - marina - crewSalary,
     pendingShifts: crew.filter((m) => m.shiftOpen).length,
+    location,
   };
 }

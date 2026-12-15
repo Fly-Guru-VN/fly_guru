@@ -355,6 +355,13 @@ export function ShiftPanel({
 }) {
   const [chosenLocation, setChosenLocation] = useState<string>(location.defaultValue ?? "");
   const askLocation = !shift && !location.staffLocation;
+  // Точка этого дня: у открытой смены своя, иначе точка сотрудника или выбор
+  // в форме. Инвентарь снимают только своей точки; точка ещё не выбрана —
+  // показываем весь (снимок без точки сервер всё равно не примет).
+  const dayLocation =
+    shift?.location ?? location.staffLocation ?? (chosenLocation || null);
+  const boardsHere = boards.filter((e) => !dayLocation || e.location === dayLocation);
+  const wingsHere = wings.filter((e) => !dayLocation || e.location === dayLocation);
   const openedAt = shift?.openedAt ?? null;
   const closedAt = shift?.closedAt ?? null;
   const openPhotos = shift?.photos.filter((p) => p.phase === "open") ?? [];
@@ -401,8 +408,8 @@ export function ShiftPanel({
             <ExtraShots
               phase="open"
               photos={openPhotos}
-              boards={boards}
-              wings={wings}
+              boards={boardsHere}
+              wings={wingsHere}
             />
           )}
 
@@ -435,8 +442,8 @@ export function ShiftPanel({
               <ExtraShots
                 phase="close"
                 photos={closePhotos}
-                boards={boards}
-                wings={wings}
+                boards={boardsHere}
+                wings={wingsHere}
               />
             )}
 

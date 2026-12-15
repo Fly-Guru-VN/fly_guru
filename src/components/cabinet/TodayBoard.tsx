@@ -7,6 +7,7 @@ import { CLOSE_DEADLINE_HOUR, OPEN_DEADLINE_HOUR } from "@/lib/shiftRules";
 import { CATEGORY_LABELS } from "@/content/services";
 import { SUBS_CAT } from "@/lib/payments";
 import type { DayReport, MyShiftState } from "@/lib/dayReport";
+import { hasVenueShare } from "@/lib/locations";
 
 // Вкладка «Сегодня» — живая сводка текущего дня для инструктора (10.08.2026).
 //
@@ -117,6 +118,8 @@ export function TodayBoard({
 }) {
   const { myShift, mySalaryParts: parts, payments } = report;
   const shiftPending = STILL_POSSIBLE.includes(myShift.state);
+  // Доля площадки только в Нячанге: на Фукуоке строки «Марине» нет.
+  const venue = hasVenueShare(report.location);
 
   return (
     <>
@@ -164,9 +167,9 @@ export function TodayBoard({
         </div>
 
         <p className="mt-2 text-xs text-muted">
-          15% с занятий дня делятся поровну между теми, кто сегодня открыл смену —
-          неважно, кто оформил запись. Абонементный котёл общий: 15% от проданных
-          сегодня абонементов делятся на всех инструкторов.
+          15% с занятий дня делятся поровну между теми, кто сегодня открыл смену на
+          этой точке — неважно, кто оформил запись. Абонементный котёл у точки свой:
+          15% от проданных здесь сегодня абонементов делятся на инструкторов точки.
         </p>
       </section>
 
@@ -191,18 +194,20 @@ export function TodayBoard({
         <div className="border-t border-line/60 pt-1">
           <Row label="Выручка за день" value={money(report.revenue)} strong />
         </div>
-        <Row
-          label="Марине"
-          value={money(report.marina)}
-          hint={`${Math.round(MARINA_RATE * 100)}% с выручки без комиссий агентов и туров`}
-          strong
-          tone="primary"
-        />
+        {venue && (
+          <Row
+            label="Марине"
+            value={money(report.marina)}
+            hint={`${Math.round(MARINA_RATE * 100)}% с выручки без комиссий агентов и туров`}
+            strong
+            tone="primary"
+          />
+        )}
         <div className="border-t border-line/60 pt-1">
           <Row
             label="Остаётся школе"
             value={money(report.profitBeforePay)}
-            hint="выручка минус марина, до ЗП"
+            hint={venue ? "выручка минус марина, до ЗП" : "до ЗП, площадке доли нет"}
             strong
           />
         </div>

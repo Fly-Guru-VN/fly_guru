@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/cabinet/PageHeader";
 import { MemberLinkBar } from "@/components/cabinet/MemberLinkBar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vnd } from "@/lib/stats";
+import { viewLocation } from "@/lib/viewLocation";
 import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import type { SchoolLocation } from "@/lib/locations";
 
@@ -52,19 +53,23 @@ const actionButton =
 export default async function InstructorBookingsPage() {
   const supabase = await createClient();
   const today = vnToday();
+  const user = await getAppUser();
+  if (!user) return null; // layout уже средиректил бы; страховка для типов
+  // Инструктор с точкой видит заявки и занятия только своей точки (этап 6).
+  const view = await viewLocation(user);
 
   // Профиль и список записей не зависят друг от друга — грузим параллельно,
   // а не по очереди (каждый поход к базе в другом регионе стоит ~200 мс).
   const cols =
     "id, client_name, locale, phone, preferred_date, scheduled_time, age, weight, pinned, internal_note, city, location, accepted_by, services(name, category), accepted:users!accepted_by(name)";
-  const bookingsQuery = (columns: string) =>
-    supabase
-      .from("bookings")
-      .select(columns)
-      .eq("status", "confirmed")
+  const bookingsQuery = (columns: string) => {
+    let q = supabase.from("bookings").select(columns).eq("status", "confirmed");
+    if (view) q = q.eq("location", view);
+    return q
       .order("pinned", { ascending: false })
       .order("preferred_date", { ascending: true, nullsFirst: false })
       .limit(50);
+  };
 
   // Занятия последней недели — из них выбирают, в каком уже учтён второй
   // человек парной записи. Список общий, как и вкладка «Сессии» (пачка №11):
@@ -73,20 +78,18 @@ export default async function InstructorBookingsPage() {
   const coverFrom = new Date(`${today}T00:00:00Z`);
   coverFrom.setUTCDate(coverFrom.getUTCDate() - 7);
 
-  const [user, first, recent] = await Promise.all([
-    getAppUser(),
+  let recentQuery = createAdminClient()
+    .from("sessions")
+    .select("id, date, amount, clients(name), services(name), instructor:users!instructor_id(name)")
+    .gte("date", coverFrom.toISOString().slice(0, 10));
+  if (view) recentQuery = recentQuery.eq("location", view);
+  const [first, recent] = await Promise.all([
     // session_id в первом запросе — заодно проверка, накатана ли 0038: пока
     // колонки нет, привязывать заявку к занятию нечем, и кнопку показывать
     // незачем (нажатие всё равно ничего бы не сделало).
     bookingsQuery(`${cols}, paid, session_id`),
-    createAdminClient()
-      .from("sessions")
-      .select("id, date, amount, clients(name), services(name), instructor:users!instructor_id(name)")
-      .gte("date", coverFrom.toISOString().slice(0, 10))
-      .order("date", { ascending: false })
-      .limit(100),
+    recentQuery.order("date", { ascending: false }).limit(100),
   ]);
-  if (!user) return null; // layout уже средиректил бы; страховка для типов
 
   const bookings = (first.data ?? []) as unknown as BookingRow[];
   const recentSessions = (recent.data ?? []) as unknown as SessionOption[];
@@ -155,7 +158,7 @@ export default async function InstructorBookingsPage() {
                   <p className="flex items-center gap-2 font-bold">
                     {b.pinned && <span title="Закреплена админом">📌 </span>}
                     <span className="min-w-0 truncate">{b.client_name}</span>
-                    {b.location === "phuquoc" && <PhuQuocBadge />}
+                    {!view && b.location === "phuquoc" && <PhuQuocBadge />}
                     {free && (
                       <span className="shrink-0 rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">
                         свободна

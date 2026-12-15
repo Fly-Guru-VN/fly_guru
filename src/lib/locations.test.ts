@@ -10,6 +10,7 @@ import {
   withLocation,
   atLocation,
   rowLocation,
+  hasVenueShare,
 } from "./locations";
 
 test("точка по метке: phuquoc* = Фукуок, остальное и пустое = Нячанг", () => {
@@ -92,4 +93,10 @@ test("точка строки: без колонки Нячанг, фильтр 
   assert.equal(atLocation(rows, null), rows);
   assert.deepEqual(atLocation(rows, "phuquoc").map((r) => r.id), [1]);
   assert.deepEqual(atLocation(rows, "nhatrang").map((r) => r.id), [2, 3]);
+});
+
+test("доля площадки: Нячанг и «обе точки» — да, Фукуок — нет", () => {
+  assert.equal(hasVenueShare("nhatrang"), true);
+  assert.equal(hasVenueShare(null), true);
+  assert.equal(hasVenueShare("phuquoc"), false);
 });

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
 import { vnCurrentMonth, vnPeriod, vnShiftDays, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
@@ -97,11 +99,15 @@ export default async function MechanicSessionsPage({
   const range = vnPeriod(fromDay, toInclusive);
 
   const supabase = await createClient();
-  const { data } = await supabase
+  // Механик с точкой видит занятия только своей точки (этап 6).
+  const view = await viewLocation(await getAppUser());
+  let query = supabase
     .from("sessions")
     .select(
       "id, date, amount, minutes_used, subscription_id, note, created_at, clients(name), services(name), payment:payment_methods(name), instructor:users!instructor_id(name)",
-    )
+    );
+  if (view) query = query.eq("location", view);
+  const { data } = await query
     .gte("date", range.fromDay)
     .lt("date", range.toDay)
     .order("date", { ascending: false })

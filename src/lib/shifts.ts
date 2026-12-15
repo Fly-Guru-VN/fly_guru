@@ -1,6 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { vnMonth } from "@/lib/dates";
-import type { SchoolLocation } from "@/lib/locations";
+import { rowLocation, type SchoolLocation } from "@/lib/locations";
 import { hiddenStaffIds } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
 import { createPrivatePhotoUrls } from "@/lib/privateStorage";
@@ -59,6 +59,7 @@ export interface InstructorShift {
   openComment: string | null;
   closeComment: string | null;
   photos: ShiftPhoto[];
+  location: SchoolLocation; // точка смены (0077): по ней отчёт дня и инвентарь
 }
 
 export interface DayBooking {
@@ -303,7 +304,7 @@ export async function getShiftForDay(
   const { data: shift, error } = await supabase
     .from("shifts")
     .select(
-      "id, date, planned, opened_at, closed_at, open_comment, close_comment",
+      "id, date, location, planned, opened_at, closed_at, open_comment, close_comment",
     )
     .eq("instructor_id", instructorId)
     .eq("date", date)
@@ -324,5 +325,6 @@ export async function getShiftForDay(
     openComment: (shift.open_comment as string | null) ?? null,
     closeComment: (shift.close_comment as string | null) ?? null,
     photos: photos.get(shift.id as string) ?? [],
+    location: rowLocation(shift),
   };
 }

@@ -40,7 +40,7 @@ export default async function InstructorShiftPage() {
   // день идёт. service-role: сводка по всей школе, а инструктору RLS отдаёт
   // только его сессии и его смены.
   const report = shift?.closedAt
-    ? await getDayReport(createAdminClient(), today, user.id)
+    ? await getDayReport(createAdminClient(), today, user.id, shift.location)
     : null;
 
   return (
