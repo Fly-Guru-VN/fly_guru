@@ -1,15 +1,19 @@
 import { locationFieldProps } from "@/lib/locations";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { getAppUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getAppUser, isPointSenior } from "@/lib/auth";
+import { PAID_BY_LABELS, paidByOf } from "@/lib/expensePaidBy";
 import { vnMonth, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getActiveDict } from "@/lib/dictionaries";
 import { ExpenseFields } from "@/components/cabinet/ExpenseFields";
+import { ExpenseEdit } from "@/components/cabinet/ExpenseEdit";
 import { CalMonthNav, resolveCalYm } from "@/components/cabinet/CalMonthNav";
 import {
   addInstructorExpenseAction,
   deleteInstructorExpenseAction,
+  updateInstructorExpenseAction,
 } from "../actions";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 
@@ -18,6 +22,10 @@ export const metadata: Metadata = { title: "Инструктор · Расход
 // Расходы инструктора (пачка №4, пак A, пункт 3): он вносит рабочие траты сам,
 // видит только свои (RLS 0016). Админ видит их в своей вкладке «Расходы» —
 // в общем списке дополнительных расходов школы.
+//
+// Старший точки (0079): видит все расходы своей точки, при внесении выбирает
+// «чей расход», правит и удаляет только свои. Чужие строки читаем служебным
+// ключом (своя RLS отдаёт только свои) и режем по его точке здесь.
 
 export default async function InstructorExpensesPage({
   searchParams,
@@ -32,17 +40,20 @@ export default async function InstructorExpensesPage({
   if (!user) return null; // layout уже средиректил бы; страховка для типов
 
   const supabase = await createClient();
+  const senior = isPointSenior(user);
+  let expensesQuery = (senior ? createAdminClient() : supabase)
+    .from("expenses")
+    .select(
+      "id, date, amount, comment, paid_by, created_by, category_id, category:expense_categories!category_id(name), author:users!created_by(name)",
+    )
+    .gte("date", month.fromDay)
+    .lt("date", month.toDay);
+  expensesQuery = senior
+    ? expensesQuery.eq("location", user.location)
+    : expensesQuery.eq("created_by", user.id);
   const [categories, expensesRes] = await Promise.all([
     getActiveDict(supabase, "expense_categories"),
-    supabase
-      .from("expenses")
-      .select(
-        "id, date, amount, comment, category:expense_categories!category_id(name)",
-      )
-      .eq("created_by", user.id)
-      .gte("date", month.fromDay)
-      .lt("date", month.toDay)
-      .order("date", { ascending: false }),
+    expensesQuery.order("date", { ascending: false }),
   ]);
 
   const rows = (expensesRes.data ?? []).map((e) => ({
@@ -50,8 +61,12 @@ export default async function InstructorExpensesPage({
     date: e.date as string,
     amount: Number(e.amount ?? 0),
     comment: (e.comment as string | null) ?? null,
+    categoryId: (e.category_id as string | null) ?? null,
     category:
       (e.category as unknown as { name: string } | null)?.name ?? null,
+    paidBy: paidByOf(e.paid_by),
+    mine: e.created_by === user.id,
+    author: (e.author as unknown as { name: string } | null)?.name ?? null,
   }));
   const total = rows.reduce((s, r) => s + r.amount, 0);
 
@@ -59,7 +74,11 @@ export default async function InstructorExpensesPage({
     <div>
       <PageHeader
         title="Расходы"
-        hint="Рабочие траты, которые вы оплатили сами. Видны только свои."
+        hint={
+          senior
+            ? "Все траты вашей точки. Править и удалять можно свои."
+            : "Рабочие траты, которые вы оплатили сами. Видны только свои."
+        }
         action={
           <div className="hidden sm:block">
             <CalMonthNav ym={ym} basePath="/instructor/expenses" className="mt-0" />
@@ -72,7 +91,9 @@ export default async function InstructorExpensesPage({
       </div>
 
       <div className="mt-3 rounded-2xl border border-line bg-surface p-4">
-        <p className="text-xs text-muted">Ваши расходы за {month.label}</p>
+        <p className="text-xs text-muted">
+          {senior ? "Расходы точки" : "Ваши расходы"} за {month.label}
+        </p>
         <p className="mt-1 text-3xl font-bold text-primary">{vnd(total)}</p>
       </div>
 
@@ -85,28 +106,43 @@ export default async function InstructorExpensesPage({
         ) : (
           <div className="mt-3 space-y-3">
             {rows.map((e) => (
-              <div key={e.id} className="flex items-baseline justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {e.category ?? "Без категории"}
-                  </p>
-                  <p className="truncate text-xs text-muted">
-                    {e.date}
-                    {e.comment && ` · ${e.comment}`}
-                  </p>
+              <div key={e.id}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">
+                      {e.category ?? "Без категории"}
+                    </p>
+                    <p className="truncate text-xs text-muted">
+                      {e.date}
+                      {senior && ` · ${PAID_BY_LABELS[e.paidBy]}`}
+                      {senior && !e.mine && e.author && ` · внёс: ${e.author}`}
+                      {e.comment && ` · ${e.comment}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-baseline gap-3">
+                    <span className="font-semibold">{vnd(e.amount)}</span>
+                    {e.mine && (
+                      <form action={deleteInstructorExpenseAction}>
+                        <input type="hidden" name="id" value={e.id} />
+                        <button
+                          type="submit"
+                          className="text-xs font-semibold text-muted transition-colors hover:text-red-500"
+                        >
+                          Удалить
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-baseline gap-3">
-                  <span className="font-semibold">{vnd(e.amount)}</span>
-                  <form action={deleteInstructorExpenseAction}>
-                    <input type="hidden" name="id" value={e.id} />
-                    <button
-                      type="submit"
-                      className="text-xs font-semibold text-muted transition-colors hover:text-red-500"
-                    >
-                      Удалить
-                    </button>
-                  </form>
-                </div>
+                {senior && e.mine && (
+                  <ExpenseEdit
+                    action={updateInstructorExpenseAction}
+                    today={vnToday()}
+                    categories={categories}
+                    location={locationFieldProps(user)}
+                    initial={e}
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -120,6 +156,7 @@ export default async function InstructorExpensesPage({
               today={vnToday()}
               categories={categories}
               location={locationFieldProps(user)}
+              paidBy={senior ? "own" : undefined}
             />
           </div>
         </div>

@@ -15,6 +15,15 @@ import { ExpenseFields } from "@/components/cabinet/ExpenseFields";
 import { DictionaryManager } from "../settings/DictionaryManager";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PageNote } from "@/components/cabinet/PageNote";
+import { PAID_BY_LABELS, type ExpensePaidBy } from "@/lib/expensePaidBy";
+
+// Цвет пометки «чей расход» (0079): «за Дениса» и «свои» заметнее «общего»,
+// их чаще ищут глазами при сверке с владельцем.
+const PAID_BY_TONE: Record<ExpensePaidBy, string> = {
+  own: "bg-sky-100 text-sky-800",
+  shared: "bg-slate-100 text-slate-700",
+  owner: "bg-amber-100 text-amber-800",
+};
 
 export const metadata: Metadata = { title: "Админка · Расходы" };
 
@@ -205,6 +214,12 @@ export default async function AdminExpensesPage({
                 <div className="min-w-0">
                   <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
                     <span className="truncate">{e.category ?? "Без категории"}</span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${PAID_BY_TONE[e.paidBy]}`}
+                      title="Чей расход"
+                    >
+                      {PAID_BY_LABELS[e.paidBy]}
+                    </span>
                     {!view && e.location === "phuquoc" && <PhuQuocBadge />}
                   </p>
                   <p className="truncate text-xs text-muted">
@@ -234,6 +249,14 @@ export default async function AdminExpensesPage({
           </div>
         )}
 
+        {/* Выгрузка (0079): тот же месяц и та же точка, что на экране. */}
+        <a
+          href={`/api/admin/expenses?m=${ym}`}
+          className="mt-3 inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-xs font-semibold text-muted transition-colors hover:border-primary hover:text-primary"
+        >
+          Скачать Excel
+        </a>
+
         <div className="mt-4 border-t border-line pt-4">
           <h3 className="text-sm font-bold">Добавить расход</h3>
           <div className="mt-3">
@@ -245,6 +268,7 @@ export default async function AdminExpensesPage({
                 user ?? { role: "admin", location: null },
                 view,
               )}
+              paidBy="shared"
             />
           </div>
         </div>

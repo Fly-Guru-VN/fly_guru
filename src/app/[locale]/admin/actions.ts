@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { LOCATION_COOKIE } from "@/lib/viewLocation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isExpensePaidBy } from "@/lib/expensePaidBy";
 import {
   cabinetBase,
   getActiveAppUser,
@@ -2224,11 +2225,16 @@ export async function addExpenseAction(
   const location = recordLocation(admin.location, formData.get("location"));
   if (!location) return { error: LOCATION_REQUIRED };
 
+  // Чей расход (0079). У админа по умолчанию «общий»: тратит деньги школы.
+  const paidBy = formData.get("paidBy") ?? "shared";
+  if (!isExpensePaidBy(paidBy)) return { error: "Укажите, чей это расход." };
+
   const supabase = await createClient();
   const { error } = await supabase.from("expenses").insert({
     date,
     amount,
     location,
+    paid_by: paidBy,
     // Категория — из справочника (0016). Необязательна: расход «просто трата»
     // тоже имеет право на жизнь, и заставлять заводить категорию ради него
     // значило бы засорять справочник одноразовыми позициями.

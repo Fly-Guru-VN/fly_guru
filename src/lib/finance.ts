@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import { paidByOf, type ExpensePaidBy } from "@/lib/expensePaidBy";
 import type { StatsRange } from "@/lib/stats";
 import { getSessionShare, getShiftPay, getSubsShares, getTourPay } from "@/lib/salary";
 import { isTour } from "@/lib/tours";
@@ -221,6 +222,7 @@ export interface ExpenseRow {
   comment: string | null;
   author: string | null; // кто внёс — чтобы отличать траты инструктора от своих
   location: SchoolLocation; // точка траты (0077): бейдж в режиме «Все»
+  paidBy: ExpensePaidBy; // чей расход (0079): пометка, на деньги не влияет
 }
 
 export interface Finance {
@@ -391,7 +393,7 @@ export async function getFinance(
       supabase
         .from("expenses")
         .select(
-          "id, date, location, amount, comment, category:expense_categories!category_id(name), author:users!created_by(name)",
+          "id, date, location, amount, comment, paid_by, category:expense_categories!category_id(name), author:users!created_by(name)",
         )
         .gte("date", range.fromDay)
         .lt("date", range.toDay)
@@ -511,6 +513,7 @@ export async function getFinance(
     author:
       (e.author as unknown as { name: string } | null)?.name ?? null,
     location: rowLocation(e),
+    paidBy: paidByOf(e.paid_by),
   }));
   const manualTotal = manualExpenses.reduce((s, e) => s + e.amount, 0);
 

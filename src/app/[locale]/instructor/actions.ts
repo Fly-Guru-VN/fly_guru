@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isExpensePaidBy } from "@/lib/expensePaidBy";
 import {
   getActiveAppUser,
   isAdminLike,
+  isPointSenior,
   ROLE_HOME,
   type AppRole,
   type AppUser,
@@ -1345,16 +1347,61 @@ export async function addInstructorExpenseAction(
   const location = recordLocation(user.location, formData.get("location"));
   if (!location) return { error: LOCATION_REQUIRED };
 
+  // Чей расход (0079): выбирает только старший точки, у остальных форма и
+  // есть «траты из своих» (own). Поле из запроса у них не читаем.
+  const paidBy = isPointSenior(user) ? formData.get("paidBy") : "own";
+  if (!isExpensePaidBy(paidBy)) return { error: "Укажите, чей это расход." };
+
   const supabase = createAdminClient();
   const { error } = await supabase.from("expenses").insert({
     date,
     amount,
     location,
+    paid_by: paidBy,
     category_id: String(formData.get("categoryId") ?? "").trim() || null,
     comment: String(formData.get("comment") ?? "").trim() || null,
     created_by: user.id,
   });
   if (error) return { error: `Не удалось добавить расход: ${error.message}` };
+
+  revalidatePath("/", "layout");
+  return { error: null };
+}
+
+// Правка своего расхода — у старшего точки (0079, решение David: «удаляет и
+// правит только свои»). Обычный инструктор, механик и СММ по-прежнему только
+// удаляют. Точку не меняем: расход остаётся там, где его внесли.
+// Пишем service_role, поэтому фильтр created_by обязателен.
+export async function updateInstructorExpenseAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireFieldStaff();
+  if (!isPointSenior(user)) return { error: "Править расходы может старший точки." };
+  const id = String(formData.get("id") ?? "");
+  if (!id) return { error: "Нет расхода." };
+
+  const amount = parseVnd(formData.get("amount"));
+  if (!amount || amount <= 0) return { error: "Сумма — число в донгах." };
+  const dateRaw = String(formData.get("date") ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) return { error: "Укажите дату." };
+  const paidBy = formData.get("paidBy");
+  if (!isExpensePaidBy(paidBy)) return { error: "Укажите, чей это расход." };
+
+  const { data, error } = await createAdminClient()
+    .from("expenses")
+    .update({
+      date: dateRaw,
+      amount,
+      paid_by: paidBy,
+      category_id: String(formData.get("categoryId") ?? "").trim() || null,
+      comment: String(formData.get("comment") ?? "").trim() || null,
+    })
+    .eq("id", id)
+    .eq("created_by", user.id)
+    .select("id");
+  if (error) return { error: `Не удалось сохранить расход: ${error.message}` };
+  if (!data || data.length === 0) return { error: "Это не ваш расход: его правит админ." };
 
   revalidatePath("/", "layout");
   return { error: null };
