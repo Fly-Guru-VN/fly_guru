@@ -156,6 +156,21 @@ export interface DueRow {
   upcoming?: { label: string; amount: number };
 }
 
+// История выплат для режима точки: только люди, которых этот же расчёт
+// показал (строки и форма). null = все. Экран и Excel пользуются одним правилом.
+export function payoutsShown<T extends { kind: PayeeKind; payeeId: string }>(
+  payroll: Pick<MonthlyPayroll, "rows" | "payees">,
+  history: T[],
+  location: SchoolLocation | null,
+): T[] {
+  if (!location) return history;
+  const shown = new Set([
+    ...payroll.payees.map((p) => `${p.kind}-${p.id}`),
+    ...payroll.rows.flatMap((r) => (r.payee ? [`${r.payee.kind}-${r.payee.id}`] : [])),
+  ]);
+  return history.filter((p) => shown.has(`${p.kind}-${p.payeeId}`));
+}
+
 // Долг по строке без оклада за идущий месяц. Им считаются итоги школы.
 export function debtOf(r: Pick<DueRow, "left" | "upcoming">): number {
   return Math.max(0, (r.left ?? 0) - (r.upcoming?.amount ?? 0));

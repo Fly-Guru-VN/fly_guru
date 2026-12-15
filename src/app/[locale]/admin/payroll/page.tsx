@@ -12,7 +12,13 @@ import {
   vnWeekToDate,
 } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
-import { getMonthlyPayroll, getPayoutHistory, PAYROLL_EPOCH, type DueRow } from "@/lib/payroll";
+import {
+  getMonthlyPayroll,
+  getPayoutHistory,
+  payoutsShown,
+  PAYROLL_EPOCH,
+  type DueRow,
+} from "@/lib/payroll";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { StaffAvatar } from "@/components/cabinet/StaffAvatar";
@@ -129,13 +135,7 @@ export default async function AdminPayrollPage() {
     getPayoutHistory(supabase),
   ]);
   // История — выплаты тех же людей, что видны выше (и в форме).
-  const shown = new Set([
-    ...payroll.payees.map((p) => `${p.kind}-${p.id}`),
-    ...payroll.rows.flatMap((r) => (r.payee ? [`${r.payee.kind}-${r.payee.id}`] : [])),
-  ]);
-  const history = view
-    ? allHistory.filter((p) => shown.has(`${p.kind}-${p.payeeId}`))
-    : allHistory;
+  const history = payoutsShown(payroll, allHistory, view);
 
   const staffRows = payroll.rows.filter((r) => r.kind !== "agent");
   const agentRows = payroll.rows.filter((r) => r.kind === "agent");

@@ -97,18 +97,12 @@ export async function GET(request: NextRequest) {
       LOCATION_LABELS[rowLocation(r)],
     ]);
   }
-  out.push([
-    "Итого",
-    "",
-    "",
-    sorted.reduce((s, r) => s + r.amount, 0),
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-  ]);
+  // Итог встаёт под «Оплата, VND» по индексу из шапки: когда в 0042 добавили
+  // «Дата оплаты», жёстко заданная позиция съехала под «Занятие».
+  const total: (string | number)[] = out[0].map(() => "");
+  total[0] = "Итого";
+  total[out[0].indexOf("Оплата, VND")] = sorted.reduce((s, r) => s + r.amount, 0);
+  out.push(total);
 
   // В имени файла — последний день периода включительно (range.toDay — граница
   // «строго меньше», то есть уже следующий день).

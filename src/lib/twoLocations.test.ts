@@ -345,4 +345,18 @@ test("выплаты: в режиме точки люди точки и без �
   const leftOf = (p: typeof all, key: string) => p.rows.find((r) => r.key === key)?.left;
   assert.equal(leftOf(pq, "staff-c"), leftOf(all, "staff-c"));
   assert.equal(leftOf(nt, "staff-a"), leftOf(all, "staff-a"));
+
+  // История выплат — по тем же людям: на Фукуоке выплата a не видна,
+  // выплата c и СММ видны; в «Все» видно всё.
+  const { payoutsShown } = await import("@/lib/payroll");
+  const hist = [
+    { kind: "staff" as const, payeeId: "a" },
+    { kind: "staff" as const, payeeId: "c" },
+    { kind: "staff" as const, payeeId: "s" },
+    { kind: "agent" as const, payeeId: "ag" },
+  ];
+  const ids = (h: typeof hist) => h.map((p) => p.payeeId);
+  assert.deepEqual(ids(payoutsShown(pq, hist, "phuquoc")), ["c", "s"]);
+  assert.deepEqual(ids(payoutsShown(nt, hist, "nhatrang")), ["a", "s", "ag"]);
+  assert.deepEqual(ids(payoutsShown(all, hist, null)), ["a", "c", "s", "ag"]);
 });

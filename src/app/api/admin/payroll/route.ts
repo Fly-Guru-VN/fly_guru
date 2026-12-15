@@ -5,9 +5,11 @@ import { vnMonth, vnPeriod, vnShiftDays, vnWeekToDate } from "@/lib/dates";
 import {
   getMonthlyPayroll,
   getPayoutHistory,
+  payoutsShown,
   type DueRow,
 } from "@/lib/payroll";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
+import { viewLocation } from "@/lib/viewLocation";
 
 // Выгрузка расчёта выплат: /api/admin/payroll?from=YYYY-MM-DD&to=YYYY-MM-DD
 // (старое ?m=YYYY-MM тоже понимаем — месяц целиком). Данные — та же функция,
@@ -53,10 +55,14 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
   const range = vnPeriod(fromDay, lastDay);
-  const [payroll, history] = await Promise.all([
-    getMonthlyPayroll(supabase, range),
+  // Файл как экран: в режиме точки её люди и люди без точки (решение David
+  // 15.12). Точка из того же cookie переключателя, что и у страницы.
+  const location = await viewLocation(user);
+  const [payroll, allHistory] = await Promise.all([
+    getMonthlyPayroll(supabase, range, location),
     getPayoutHistory(supabase),
   ]);
+  const history = payoutsShown(payroll, allHistory, location);
 
   // Файл повторяет экран: сначала «кому сколько осталось», потом выплаты
   // выбранного периода отдельным блоком. Широкой шапки с выходами и
