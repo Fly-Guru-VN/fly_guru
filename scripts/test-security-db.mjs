@@ -521,6 +521,65 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
         assert.deepEqual(ok, { a: false, s: true }, fn);
       }
     });
+
+    await t.test("0079: старший сброшен, чей расход по автору, история точек, повторный прогон", async () => {
+      const file = await readFile(new URL("../supabase/migrations/0079_senior_instructor.sql", import.meta.url), "utf8");
+      // Откатываем 0079 до состояния «до миграции», чтобы проверить первый прогон.
+      await db.query(`drop table if exists staff_locations;
+        alter table expenses drop column if exists paid_by;
+        alter table users drop column if exists no_crm_pay_from;`);
+      const senior = randomUUID();
+      await db.query("insert into users(id,role,name,senior,location) values($1,'instructor','0079 старший',true,'phuquoc')", [senior]);
+      const both = randomUUID();
+      await db.query("insert into users(id,role,name) values($1,'smm','0079 без точки')", [both]);
+      const own = randomUUID();
+      const shared = randomUUID();
+      const nobody = randomUUID();
+      await db.query("insert into expenses(id,date,amount,created_by,location) values($1,current_date,1,$2,'nhatrang')", [own, users.mechanic]);
+      await db.query("insert into expenses(id,date,amount,created_by,location) values($1,current_date,1,$2,'nhatrang')", [shared, users.admin]);
+      await db.query("insert into expenses(id,date,amount,location) values($1,current_date,1,'nhatrang')", [nobody]);
+
+      await db.query(file);
+      // В Supabase права на новую таблицу выдают default privileges; здесь
+      // таблицу пересоздали после общего grant в начале теста.
+      await db.query("grant all on staff_locations to anon, authenticated, service_role");
+      const paidBy = async (id) => (await db.query("select paid_by from expenses where id=$1", [id])).rows[0].paid_by;
+      assert.equal(await paidBy(own), "own", "расход механика = свои");
+      assert.equal(await paidBy(shared), "shared", "расход админа = общий");
+      assert.equal(await paidBy(nobody), "shared", "без автора = общий");
+      assert.equal((await db.query("select count(*)::int as n from users where senior")).rows[0].n, 0, "старший снят у всех");
+      const hist = async (id) => (await db.query("select location, from_day::text from staff_locations where user_id=$1", [id])).rows;
+      assert.deepEqual(await hist(senior), [{ location: "phuquoc", from_day: "2000-01-01" }]);
+      assert.deepEqual(await hist(both), [{ location: null, from_day: "2000-01-01" }]);
+      assert.deepEqual(await hist(users.admin), [], "админу история не нужна");
+
+      // Повторный прогон: назначенного старшего и правленую пометку не трогает.
+      await db.query("update users set senior=true where id=$1", [senior]);
+      await db.query("update expenses set paid_by='owner' where id=$1", [shared]);
+      await db.query("insert into staff_locations(user_id,location,from_day) values($1,'nhatrang',current_date)", [senior]);
+      await db.query(file);
+      assert.equal((await db.query("select senior from users where id=$1", [senior])).rows[0].senior, true);
+      assert.equal(await paidBy(shared), "owner");
+      assert.equal((await hist(senior)).length, 2, "история не задваивается");
+
+      await assert.rejects(db.query("insert into expenses(date,amount,location,paid_by) values(current_date,1,'nhatrang','boss')"),
+        /expenses_paid_by_check/);
+      await assert.rejects(db.query("insert into staff_locations(user_id,location,from_day) values($1,'hanoi',current_date)", [senior]),
+        /staff_locations_location_check/);
+      await assert.rejects(db.query("insert into staff_locations(user_id,location,from_day) values($1,'phuquoc',current_date)", [senior]),
+        (error) => error.code === "23505", "один перевод в день");
+
+      // RLS: сотрудники читают, писать может только сервер.
+      for (const role of ["instructor", "mechanic", "smm"]) {
+        assert.ok((await asRole("authenticated", users[role], "select * from staff_locations")).rowCount > 0, role);
+        await assert.rejects(asRole("authenticated", users[role],
+          "insert into staff_locations(user_id,location,from_day) values($1,'phuquoc',current_date + 1)", [users[role]]),
+          /row-level security/, role);
+      }
+      assert.equal((await asRole("authenticated", users.member, "select * from staff_locations")).rowCount, 0);
+      // Ссылка на users restrict (0074): сотрудника с историей точки база не удалит.
+      await assert.rejects(db.query("delete from users where id=$1", [both]), (error) => error.code === "23503");
+    });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
     if (started) await pg.stop();

@@ -275,6 +275,11 @@ export async function deleteStaffForeverAction(
     };
   }
 
+  // История точки (0079) не история работы: у заведённого по ошибке она тоже
+  // есть, а ссылка на users в базе restrict. Убираем её первой.
+  const { error: locError } = await admin.from("staff_locations").delete().eq("user_id", id);
+  if (locError) return { error: `Не удалось удалить: ${locError.message}. Ничего не удалено.` };
+
   const { error } = await admin.from("users").delete().eq("id", id).in("role", EMPLOYMENT_ROLES);
   if (error) return { error: `Не удалось удалить: ${error.message}. Ничего не удалено.` };
 
