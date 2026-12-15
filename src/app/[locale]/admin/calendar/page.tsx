@@ -8,7 +8,7 @@ import {
   type ShiftPhoto,
 } from "@/lib/shifts";
 import { getDayPayments } from "@/lib/payments";
-import { inShiftCrew } from "@/lib/staff";
+import { crmPayOn, inShiftCrew } from "@/lib/staff";
 import { getAppUser, type AppRole } from "@/lib/auth";
 import { viewLocation } from "@/lib/viewLocation";
 import { vnd } from "@/lib/stats";
@@ -321,7 +321,8 @@ export default async function AdminCalendarPage({
                   {/* Премия за выход. У админа и механика её нет: первый босс, а
                       не наёмный, у второго оклад за месяц — показывать им
                       «премия не начислена» значило бы врать. */}
-                  {shift && inShiftCrew(u.role as AppRole) && (
+                  {/* ЗП вне CRM (0079) — та же причина: премии у него нет. */}
+                  {shift && inShiftCrew(u.role as AppRole) && crmPayOn(u, selected) && (
                     <ShiftBonus shift={shift} date={selected} instructorId={u.id} />
                   )}
 

@@ -98,6 +98,17 @@ export function subsRateOn(location: SchoolLocation, day: string): number {
   return crewRateOn(location, day).subs;
 }
 
+// Подпись ставки для экранов: «15%» в Нячанге, «10%» на Фукуоке. Без точки
+// (экран обеих точек) — ставка Нячанга, как было до Фукуока.
+export function crewRateLabel(
+  location: SchoolLocation | null,
+  day: string,
+  kind: "session" | "subs" = "session",
+): string {
+  const rate = crewRateOn(location ?? "nhatrang", day)[kind];
+  return `${Math.round(rate * 100)}%`;
+}
+
 // ₫ за выход, отработанный по регламенту. Ставка менялась, поэтому это ступени
 // по дате, а не одно число (как у СММщика, см. SMM_WEEK_PAY_STEPS ниже).
 // Ставка берётся по ДНЮ СМЕНЫ: выход 28.11 стоит 200 000, выход 29.11 —

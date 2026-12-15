@@ -1,4 +1,4 @@
-import { getAppUser } from "@/lib/auth";
+import { getAppUser, paysInCrm } from "@/lib/auth";
 import { SettingsForm } from "./SettingsForm";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 
@@ -13,7 +13,11 @@ export default async function SettingsPage() {
     <div>
       <PageHeader
         title="Настройки"
-        hint="Имя и фото видны в кабинете. Цель по ЗП — только ваша."
+        hint={
+          paysInCrm(user)
+            ? "Имя и фото видны в кабинете. Цель по ЗП — только ваша."
+            : "Имя и фото видны в кабинете."
+        }
       />
       <div className="mt-6">
         <SettingsForm
@@ -21,6 +25,8 @@ export default async function SettingsPage() {
           photoUrl={user.photo_url}
           age={user.age}
           monthlyGoal={user.monthly_goal}
+          // ЗП вне CRM (0079): цели по ЗП нет, её не с чем сравнивать.
+          showGoal={paysInCrm(user)}
         />
       </div>
     </div>

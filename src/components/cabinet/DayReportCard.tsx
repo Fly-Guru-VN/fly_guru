@@ -43,7 +43,14 @@ function Row({
   );
 }
 
-export function DayReportCard({ report }: { report: DayReport }) {
+export function DayReportCard({
+  report,
+  showMyPay = true,
+}: {
+  report: DayReport;
+  // ЗП вне CRM (0079): строки «Моя ЗП за день» нет.
+  showMyPay?: boolean;
+}) {
   const dateLabel = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
     month: "long",
@@ -126,13 +133,17 @@ export function DayReportCard({ report }: { report: DayReport }) {
 
       {/* ЗП */}
       <div className="mt-3 rounded-xl bg-surface px-3 py-2">
-        <Row label="Моя ЗП за день" value={vnd(report.mySalary)} strong tone="primary" />
+        {showMyPay && (
+          <Row label="Моя ЗП за день" value={vnd(report.mySalary)} strong tone="primary" />
+        )}
         <Row
           label="ЗП всей смены"
           value={vnd(report.crewSalary)}
           hint={
             report.crew.length > 0
-              ? report.crew.map((m) => `${m.name} ${vnd(m.salary)}`).join(" · ")
+              ? report.crew
+                  .map((m) => `${m.name} ${m.offCrm ? "вне CRM" : vnd(m.salary)}`)
+                  .join(" · ")
               : "смену сегодня никто не открывал"
           }
         />

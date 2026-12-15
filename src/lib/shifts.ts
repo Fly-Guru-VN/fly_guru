@@ -88,6 +88,8 @@ export interface StaffMember {
   role: string;
   // Точка сотрудника (0077): смена ставится в неё. null = точку выбирают.
   location: SchoolLocation | null;
+  // ЗП вне CRM с этого дня (0079): премии за выход в календаре нет.
+  noCrmPayFrom: string | null;
 }
 
 export interface MonthCalendar {
@@ -153,13 +155,16 @@ async function loadStaff(supabase: Supabase): Promise<StaffMember[]> {
     hiddenStaffIds(supabase),
     supabase
       .from("users")
-      .select("id, name, role, location")
+      .select("id, name, role, location, no_crm_pay_from")
       .in("role", ["instructor", "smm", "admin", "mechanic"])
       .order("name"),
   ]);
 
   failIfReadError(res.error, "не удалось прочитать, кому ставить смену");
-  return ((res.data ?? []) as StaffMember[]).filter((u) => !hidden.has(u.id));
+  return ((res.data ?? []) as (StaffMember & { no_crm_pay_from?: string | null })[])
+    .filter((u) => !hidden.has(u.id))
+    // ЗП вне CRM (0079): календарь не показывает такому премию за выход.
+    .map(({ no_crm_pay_from, ...u }) => ({ ...u, noCrmPayFrom: no_crm_pay_from ?? null }));
 }
 
 // location: календарь одной точки (переключатель админа). null = обе точки.

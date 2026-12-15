@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getAppUser } from "@/lib/auth";
+import { getAppUser, paysInCrm } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vnToday } from "@/lib/dates";
@@ -75,7 +75,7 @@ export default async function InstructorTodayPage() {
         hint={`${dateLabel} · цифры обновляются по мере записей`}
       />
 
-      <TodayBoard report={report} bookings={bookings} />
+      <TodayBoard report={report} bookings={bookings} showMyPay={paysInCrm(user)} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Link } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getAppUser, isAdminLike } from "@/lib/auth";
+import { getAppUser, isAdminLike, paysInCrm } from "@/lib/auth";
 import {
   vnCurrentMonth,
   vnPeriod,
@@ -11,7 +11,7 @@ import {
   vnWeekToDate,
 } from "@/lib/dates";
 import { getInstructorStats, vnd, type StatsRange } from "@/lib/stats";
-import { SHIFT_PAY_LABEL, shiftPayOn } from "@/lib/salary";
+import { SHIFT_PAY_LABEL, crewRateLabel, shiftPayOn } from "@/lib/salary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setTourApprovedAction } from "../actions";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
@@ -89,6 +89,12 @@ export default async function StatsPage({
     isAdminLike(user.role) ? "admin" : "instructor",
     createAdminClient(),
   );
+
+  // ЗП вне CRM (0079): свою ЗП человек не видит, блоки про деньги скрыты.
+  const showPay = paysInCrm(user);
+  // Доля сменщиков точки инструктора: 15% в Нячанге, 10% на Фукуоке.
+  const rate = crewRateLabel(user.location, lastDay);
+  const subsRate = crewRateLabel(user.location, lastDay, "subs");
 
   const maxAmount = Math.max(...stats.clientBars.map((b) => b.amount), 1);
 
@@ -189,50 +195,52 @@ export default async function StatsPage({
       </div>
 
       {/* ЗП: доля 15% по сменам дня + фикс за зачтённый выход + доля котла */}
-      <div className="mt-3 rounded-2xl border-2 border-primary bg-surface p-5">
-        <p className="text-sm text-muted">Моя ЗП за период</p>
-        <p className="mt-1 text-3xl font-bold text-primary">{vnd(stats.salary)}</p>
-        <div className="mt-3 space-y-1 text-sm text-muted">
-          <p>15% с занятий — моя доля: {vnd(stats.salaryFromSessions)}</p>
-          {stats.toursCount > 0 && (
+      {showPay && (
+        <div className="mt-3 rounded-2xl border-2 border-primary bg-surface p-5">
+          <p className="text-sm text-muted">Моя ЗП за период</p>
+          <p className="mt-1 text-3xl font-bold text-primary">{vnd(stats.salary)}</p>
+          <div className="mt-3 space-y-1 text-sm text-muted">
+            <p>{rate} с занятий — моя доля: {vnd(stats.salaryFromSessions)}</p>
+            {stats.toursCount > 0 && (
+              <p>
+                Экскурсии и сафари ({stats.toursCount} выезд.):{" "}
+                {vnd(stats.salaryFromTours)}
+              </p>
+            )}
             <p>
-              Экскурсии и сафари ({stats.toursCount} выезд.):{" "}
-              {vnd(stats.salaryFromTours)}
+              {/* Без «N × ставка»: с 29.11.2026 ставка зависит от дня смены, и
+                  период на стыке умножением не посчитать. */}
+              Выходы ({stats.shiftsCount}):{" "}
+              {vnd(stats.salaryFromShifts)}
             </p>
-          )}
-          <p>
-            {/* Без «N × ставка»: с 29.11.2026 ставка зависит от дня смены, и
-                период на стыке умножением не посчитать. */}
-            Выходы ({stats.shiftsCount}):{" "}
-            {vnd(stats.salaryFromShifts)}
-          </p>
-          <p>
-            Абонементы — 15% от продаж ({vnd(stats.subsPool)}) поровну
-            на {stats.instructorsCount}: {vnd(stats.salaryFromSubs)}
-          </p>
-          {/* Со скольких абонементов сложилась доля — отдельной строкой от
-              «продал сам» (просьба начальника от 25.08.2026): это разные
-              цифры, и раньше вместо первой не было ничего. */}
-          <p>
-            Посчитано с {stats.sharedSubsCount} абонемент(ов) · продал сам:{" "}
-            {stats.paidSubsCount}
+            <p>
+              Абонементы — {subsRate} от продаж ({vnd(stats.subsPool)}) поровну
+              на {stats.instructorsCount}: {vnd(stats.salaryFromSubs)}
+            </p>
+            {/* Со скольких абонементов сложилась доля — отдельной строкой от
+                «продал сам» (просьба начальника от 25.08.2026): это разные
+                цифры, и раньше вместо первой не было ничего. */}
+            <p>
+              Посчитано с {stats.sharedSubsCount} абонемент(ов) · продал сам:{" "}
+              {stats.paidSubsCount}
+            </p>
+          </div>
+          <p className="mt-3 text-xs text-muted">
+            {rate} с занятий дня делятся поровну между теми, кто в этот день открыл
+            смену на той же точке — неважно, кто оформил запись и стояла ли смена в календаре
+            ({stats.sharedDays} дн. в этом периоде). В дни, когда смен не было
+            вовсе, {rate} идут тому, кто записал ({stats.ownDays} дн.).
+            Абонементный котёл у каждой точки свой: доля капает с каждого
+            абонемента, оплаченного на твоей точке в дни, когда ты был в деле, —
+            кто бы его ни продал.
           </p>
         </div>
-        <p className="mt-3 text-xs text-muted">
-          15% с занятий дня делятся поровну между теми, кто в этот день открыл
-          смену на той же точке — неважно, кто оформил запись и стояла ли смена в календаре
-          ({stats.sharedDays} дн. в этом периоде). В дни, когда смен не было
-          вовсе, 15% идут тому, кто записал ({stats.ownDays} дн.).
-          Абонементный котёл у каждой точки свой: доля капает с каждого
-          абонемента, оплаченного на твоей точке в дни, когда ты был в деле, —
-          кто бы его ни продал.
-        </p>
-      </div>
+      )}
 
       {/* Почему выход не оплачен. Инструктору важнее всего именно это: фикс за
           смену — самая крупная строка его ЗП, и «почему не начислили» он
           должен видеть сам, а не спрашивать админа. */}
-      {stats.shiftRows.length > 0 && (
+      {showPay && stats.shiftRows.length > 0 && (
         <div className="mt-3 rounded-2xl border border-line bg-surface p-4">
           <p className="font-bold">Выходы за период</p>
           <p className="mt-1 text-xs text-muted">
@@ -275,10 +283,10 @@ export default async function StatsPage({
         </div>
       )}
 
-      {stats.unpaidSubsCount > 0 && (
+      {showPay && stats.unpaidSubsCount > 0 && (
         <div className="mt-3 rounded-2xl border border-dashed border-line bg-surface p-4 text-sm text-muted">
           Ожидают оплату — в ЗП не входят: {stats.unpaidSubsCount} абонемент(а) на{" "}
-          {vnd(stats.unpaidSubsSum)}. Когда админ отметит оплату, их 15% пойдут
+          {vnd(stats.unpaidSubsSum)}. Когда админ отметит оплату, их {subsRate} пойдут
           в общий котёл.
         </div>
       )}

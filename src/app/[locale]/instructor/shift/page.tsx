@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getAppUser } from "@/lib/auth";
+import { getAppUser, paysInCrm } from "@/lib/auth";
 import { locationFieldProps } from "@/lib/locations";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -61,7 +61,7 @@ export default async function InstructorShiftPage() {
 
       {report ? (
         <div className="mt-4">
-          <DayReportCard report={report} />
+          <DayReportCard report={report} showMyPay={paysInCrm(user)} />
         </div>
       ) : (
         // Обещание отчёта видно с самого утра — иначе про него узнают только те,

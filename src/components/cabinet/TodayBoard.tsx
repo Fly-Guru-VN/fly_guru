@@ -2,7 +2,7 @@ import { Link } from "@/i18n/navigation";
 import { vnd } from "@/lib/stats";
 import { vnTimeLabel } from "@/lib/dates";
 import { MARINA_RATE } from "@/lib/finance";
-import { shiftPayOn } from "@/lib/salary";
+import { crewRateLabel, shiftPayOn } from "@/lib/salary";
 import { CLOSE_DEADLINE_HOUR, OPEN_DEADLINE_HOUR } from "@/lib/shiftRules";
 import { CATEGORY_LABELS } from "@/content/services";
 import { SUBS_CAT } from "@/lib/payments";
@@ -112,66 +112,74 @@ export interface TodayBooking {
 export function TodayBoard({
   report,
   bookings,
+  showMyPay = true,
 }: {
   report: DayReport;
   bookings: TodayBooking[];
+  // ЗП вне CRM (0079): своей ЗП человек не видит, блок «Моя ЗП» скрыт.
+  showMyPay?: boolean;
 }) {
   const { myShift, mySalaryParts: parts, payments } = report;
   const shiftPending = STILL_POSSIBLE.includes(myShift.state);
   // Доля площадки только в Нячанге: на Фукуоке строки «Марине» нет.
   const venue = hasVenueShare(report.location);
+  // Доля сменщиков точки: 15% в Нячанге, 10% на Фукуоке.
+  const rate = crewRateLabel(report.location, report.date);
+  const subsRate = crewRateLabel(report.location, report.date, "subs");
 
   return (
     <>
       {/* Моя ЗП — первое, ради чего сюда заходят */}
-      <section className="mt-4 rounded-2xl border-2 border-primary bg-surface p-5">
-        <p className="text-sm text-muted">Моя ЗП за сегодня</p>
-        <p className="mt-1 text-3xl font-bold text-primary">{money(report.mySalary)}</p>
+      {showMyPay && (
+        <section className="mt-4 rounded-2xl border-2 border-primary bg-surface p-5">
+          <p className="text-sm text-muted">Моя ЗП за сегодня</p>
+          <p className="mt-1 text-3xl font-bold text-primary">{money(report.mySalary)}</p>
 
-        <div className="mt-3 space-y-1 text-sm text-muted">
-          <p>15% с занятий дня — моя доля: {money(parts.sessions)}</p>
-          <p>
-            Выход: {money(parts.shift)}
-            {parts.shift === 0 && shiftPending && (
-              <span className="text-ink"> — ещё можно заработать {vnd(shiftPayOn(report.date))}</span>
+          <div className="mt-3 space-y-1 text-sm text-muted">
+            <p>{rate} с занятий дня — моя доля: {money(parts.sessions)}</p>
+            <p>
+              Выход: {money(parts.shift)}
+              {parts.shift === 0 && shiftPending && (
+                <span className="text-ink"> — ещё можно заработать {vnd(shiftPayOn(report.date))}</span>
+              )}
+            </p>
+            <p>Абонементы — моя доля котла за день: {money(parts.subs)}</p>
+            {parts.tours > 0 && (
+              <p>Экскурсии и сафари — за выезды: {money(parts.tours)}</p>
             )}
+          </div>
+
+          {/* Строка выхода: единственное место, где видно, что деньги зависят от
+              закрытия смены. Пока не закрыт — подсвечиваем. */}
+          <div
+            className={`mt-3 rounded-xl px-3 py-2 text-xs ${
+              myShift.state === "paid"
+                ? "bg-primary/10 text-primary"
+                : shiftPending
+                  ? "bg-amber-50 text-amber-700"
+                  : "bg-line/40 text-muted"
+            }`}
+          >
+            {SHIFT_NOTE[myShift.state]}
+            {myShift.openedAt && (
+              <>
+                {" "}
+                Открыта в {vnTimeLabel(myShift.openedAt)}
+                {myShift.closedAt ? `, закрыта в ${vnTimeLabel(myShift.closedAt)}.` : "."}
+              </>
+            )}{" "}
+            <Link href="/instructor/shift" className="font-semibold underline">
+              К смене
+            </Link>
+          </div>
+
+          <p className="mt-2 text-xs text-muted">
+            {rate} с занятий дня делятся поровну между теми, кто сегодня открыл смену на
+            этой точке — неважно, кто оформил запись. Абонементный котёл у точки свой:
+            {" "}{subsRate} от проданных здесь сегодня абонементов делятся на инструкторов точки.
           </p>
-          <p>Абонементы — моя доля котла за день: {money(parts.subs)}</p>
-          {parts.tours > 0 && (
-            <p>Экскурсии и сафари — за выезды: {money(parts.tours)}</p>
-          )}
-        </div>
-
-        {/* Строка выхода: единственное место, где видно, что деньги зависят от
-            закрытия смены. Пока не закрыт — подсвечиваем. */}
-        <div
-          className={`mt-3 rounded-xl px-3 py-2 text-xs ${
-            myShift.state === "paid"
-              ? "bg-primary/10 text-primary"
-              : shiftPending
-                ? "bg-amber-50 text-amber-700"
-                : "bg-line/40 text-muted"
-          }`}
-        >
-          {SHIFT_NOTE[myShift.state]}
-          {myShift.openedAt && (
-            <>
-              {" "}
-              Открыта в {vnTimeLabel(myShift.openedAt)}
-              {myShift.closedAt ? `, закрыта в ${vnTimeLabel(myShift.closedAt)}.` : "."}
-            </>
-          )}{" "}
-          <Link href="/instructor/shift" className="font-semibold underline">
-            К смене
-          </Link>
-        </div>
-
-        <p className="mt-2 text-xs text-muted">
-          15% с занятий дня делятся поровну между теми, кто сегодня открыл смену на
-          этой точке — неважно, кто оформил запись. Абонементный котёл у точки свой:
-          15% от проданных здесь сегодня абонементов делятся на инструкторов точки.
-        </p>
-      </section>
+        </section>
+      )}
 
       {/* Деньги дня и доля площадки */}
       <Card
@@ -329,8 +337,8 @@ export function TodayBoard({
               <Row
                 key={m.id}
                 label={m.name}
-                value={money(m.salary)}
-                hint={m.shiftOpen ? "смена не закрыта — сумма подрастёт" : undefined}
+                value={m.offCrm ? "ЗП вне CRM" : money(m.salary)}
+                hint={!m.offCrm && m.shiftOpen ? "смена не закрыта — сумма подрастёт" : undefined}
               />
             ))}
             <div className="border-t border-line/60 pt-1">
