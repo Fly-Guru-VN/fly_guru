@@ -78,7 +78,10 @@ export function ExpenseFields({
             className={`mt-1 ${fieldBase}`}
           />
         </label>
-        <label className="flex flex-col items-start text-xs text-muted">
+        {/* Сумма ужимается под остаток ряда (min-w-0 + flex-1), но не шире
+            прежних w-44: на телефоне с жёсткой шириной она вылезала за
+            карточку, а в форме правки (вложенная карточка) — за экран. */}
+        <label className="flex min-w-0 flex-1 flex-col items-start text-xs text-muted">
           Сумма, ₫
           <input
             type="text"
@@ -87,7 +90,7 @@ export function ExpenseFields({
             required
             defaultValue={initial ? initial.amount.toLocaleString("ru-RU") : undefined}
             placeholder="1 500 000"
-            className={`mt-1 w-44 ${fieldBase}`}
+            className={`mt-1 w-full max-w-44 ${fieldBase}`}
           />
         </label>
       </div>
