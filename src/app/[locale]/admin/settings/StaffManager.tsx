@@ -263,7 +263,7 @@ export function StaffManager({
                       title="Опасная зона"
                       hint="Эти действия закрывают человеку кабинет. Перед каждым система переспросит."
                     >
-                      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+                      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
                         <form action={fireInstructorAction} className="flex flex-wrap items-end gap-2">
                           <input type="hidden" name="id" value={s.id} />
                           <label className={fieldLabel}>
@@ -336,7 +336,7 @@ export function StaffManager({
                     <LoginBlock s={s} />
                     <div className="lg:col-span-2">
                       <Block tone="danger" title="Опасная зона">
-                        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+                        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
                           <DeleteLoginForm s={s} />
                           <DeleteForeverForm id={s.id} name={s.name} />
                         </div>

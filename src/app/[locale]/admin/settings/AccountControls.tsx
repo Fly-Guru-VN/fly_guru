@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ConfirmSubmit } from "../ConfirmSubmit";
 import { Spinner } from "@/components/Spinner";
 import {
@@ -10,7 +11,7 @@ import {
   resetStaffPasswordAction,
   type AccountState,
 } from "./accountActions";
-import { btn, btnDanger, btnPrimary, dateInput, fieldLabel, textInput } from "./staffUi";
+import { btn, btnMuted, btnPrimary, dateInput, fieldLabel, textInput } from "./staffUi";
 
 // Кнопки входа в кабинет и удаления сотрудника (09.11.2026). Клиентские,
 // потому что после выдачи пароля его нужно показать на экране один раз.
@@ -204,20 +205,93 @@ export function LoginControls({
   );
 }
 
-// Удалить сотрудника полностью. Сервер пустит, только если истории нет.
+// Имя для сверки: без лишних пробелов и регистра, «ё» как «е». Иначе
+// начальник напишет «алексей» вместо «Алексей» и решит, что кнопка сломалась.
+function normalizeName(value: string) {
+  return value.trim().replace(/\s+/g, " ").toLowerCase().replace(/ё/g, "е");
+}
+
+// Удалить сотрудника полностью (15.12.2026, двойная проверка по просьбе
+// David): серая кнопка только открывает окно, а удалить можно, лишь вписав
+// имя сотрудника. Сервер вдобавок пустит, только если истории нет.
+// Окно как у Hint: нативный <dialog> порталом в <body>; цвет подложки
+// литералом по той же причине (::backdrop не видит переменные :root).
 export function DeleteForeverForm({ id, name }: { id: string; name: string }) {
   const [state, action, pending] = useActionState(deleteStaffForeverAction, INITIAL);
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const ref = useRef<HTMLDialogElement>(null);
+  const matches = normalizeName(typed) === normalizeName(name);
+
+  useEffect(() => {
+    if (open) ref.current?.showModal();
+  }, [open]);
+
   return (
-    <form action={action}>
-      <input type="hidden" name="id" value={id} />
-      <ConfirmSubmit
-        message={`Удалить ${name} полностью? Подходит, только если сотрудника завели по ошибке. Если у него уже есть занятия, смены или выплаты, система не даст удалить: такого увольняют датой.`}
-        className={btnDanger}
-      >
-        {pending && <Spinner className="h-3.5 w-3.5" />}
+    <>
+      <button type="button" className={btnMuted} onClick={() => setOpen(true)}>
         Удалить сотрудника полностью
-      </ConfirmSubmit>
-      <ErrorText text={state.error} />
-    </form>
+      </button>
+      {open &&
+        createPortal(
+          <dialog
+            ref={ref}
+            onClose={() => {
+              setOpen(false);
+              setTyped("");
+            }}
+            onClick={(e) => {
+              if (e.target === ref.current && !pending) ref.current.close();
+            }}
+            className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-red-200 bg-white p-0 text-base text-ink shadow-xl backdrop:bg-[rgba(15,34,51,0.45)]"
+          >
+            <form action={action} className="p-4">
+              <input type="hidden" name="id" value={id} />
+              <p className="font-bold text-red-800">Удалить сотрудника «{name}» навсегда?</p>
+              <div className="mt-2 space-y-2 text-sm text-slate-700">
+                <p>
+                  Сотрудник пропадёт из базы целиком вместе со входом в кабинет.
+                  Отменить это нельзя.
+                </p>
+                <p>
+                  Подходит, только если его завели по ошибке. Если у него уже
+                  есть занятия, смены или выплаты, система не даст удалить:
+                  такого увольняют датой, и история остаётся.
+                </p>
+              </div>
+              <label className={`${fieldLabel} mt-3 block`}>
+                Чтобы подтвердить, впишите имя: <b className="text-ink">{name}</b>
+                <input
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  autoComplete="off"
+                  className={textInput}
+                  placeholder={name}
+                />
+              </label>
+              <ErrorText text={state.error} />
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  className={btn}
+                  disabled={pending}
+                  onClick={() => ref.current?.close()}
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={!matches || pending}
+                >
+                  {pending && <Spinner className="h-3.5 w-3.5" />}
+                  Удалить навсегда
+                </button>
+              </div>
+            </form>
+          </dialog>,
+          document.body,
+        )}
+    </>
   );
 }
