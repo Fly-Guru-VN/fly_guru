@@ -32,6 +32,27 @@ export interface AppUser {
   // Точка сотрудника (0077). null = видит обе: админ, dev, СММ. Инструктор и
   // механик с точкой видят и записывают только её.
   location: SchoolLocation | null;
+  // Старший точки (0079): ведёт заявки своей точки и видит её расходы.
+  // Действует только у инструктора с точкой (см. isPointSenior).
+  senior: boolean;
+  // С этого дня ЗП не считается в CRM (0079); null = обычная ЗП.
+  no_crm_pay_from: string | null;
+}
+
+// Старший точки: инструктор, у которого стоит признак «Старший» и есть своя
+// точка. Без точки права старшего не действуют: «своей точки» у него нет.
+// Флаг читается из базы на каждом запросе (getAppUser), поэтому снятый
+// админом признак перестаёт работать сразу, без перелогина.
+export function isPointSenior(
+  user: { role: AppRole; senior?: boolean; location: SchoolLocation | null } | null,
+): user is { role: AppRole; senior: true; location: SchoolLocation } {
+  return Boolean(user && user.role === "instructor" && user.senior && user.location);
+}
+
+// ЗП человека считается в CRM сегодня (0079). Вне CRM ему не показываем ни
+// свою ЗП, ни подсказки про оплату выхода.
+export function paysInCrm(user: { no_crm_pay_from?: string | null }): boolean {
+  return !user.no_crm_pay_from || vnToday() < user.no_crm_pay_from;
 }
 
 // Уволенный (последний рабочий день наступил). Аккаунт не удаляем — вместе с
@@ -98,14 +119,20 @@ export const getAppUser = cache(async (): Promise<AppUser | null> => {
   // — молча, потому что без left_at проверка увольнения всегда «нет».
   const row = await supabase
     .from("users")
-    .select("id, role, name, phone, email, photo_url, age, monthly_goal, left_at, location")
+    .select("id, role, name, phone, email, photo_url, age, monthly_goal, left_at, location, senior, no_crm_pay_from")
     .eq("auth_id", user.id)
     .maybeSingle();
   if (!row.data) return null;
 
   // location читаем прямо здесь: 0077 на проде с 14.12.2026, а точка нужна
   // почти каждому экрану и действию сотрудника.
-  return { left_at: null, location: null, ...(row.data as object) } as AppUser;
+  return {
+    left_at: null,
+    location: null,
+    senior: false,
+    no_crm_pay_from: null,
+    ...(row.data as object),
+  } as AppUser;
 });
 
 // Server actions и API нельзя защищать только layout-редиректом: их можно

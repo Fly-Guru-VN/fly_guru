@@ -15,6 +15,9 @@ const UPDATES_HREF = "/instructor/updates";
 // «Сегодня» — первым: сводка дня (ЗП, выручка, 35% Марине, касса) нужна каждый
 // день и по несколько раз. Пятую вкладку в нижнюю панель телефона не ставим:
 // подписи там и так 11 пикселей.
+// Старшему точки (0079) — ещё «Заявки точки»: новые заявки он ведёт сам.
+const SENIOR_ITEM = { href: "/instructor/requests", label: "Заявки точки" };
+
 const GROUPS: CabinetNavGroup[] = [
   {
     title: "Каждый день",
@@ -58,17 +61,35 @@ export function Sidebar({
   amountLabel,
   amountSub,
   activeCount,
+  senior = false,
+  roleLabel,
 }: {
   name: string;
   photoUrl: string | null;
-  amountLabel: string;
-  amountSub: string;
+  // Без суммы (ЗП вне CRM, 0079) карточка показывает подпись роли.
+  amountLabel?: string;
+  amountSub?: string;
+  roleLabel?: string;
   activeCount: number;
+  senior?: boolean;
 }) {
+  const groups = senior
+    ? GROUPS.map((g) =>
+        g.title === "Работа" ? { ...g, items: [SENIOR_ITEM, ...g.items] } : g,
+      )
+    : GROUPS;
   return (
     <CabinetSidebar
-      groups={GROUPS}
-      profile={{ name, photoUrl, amount: { label: amountLabel, sub: amountSub } }}
+      groups={groups}
+      profile={{
+        name,
+        photoUrl,
+        role: roleLabel,
+        amount:
+          amountLabel !== undefined
+            ? { label: amountLabel, sub: amountSub ?? "" }
+            : undefined,
+      }}
       badge={{ href: "/instructor/bookings", count: activeCount }}
       updates={{ href: UPDATES_HREF, seenKey: INSTRUCTOR_UPDATES_SEEN_KEY }}
     />

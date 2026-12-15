@@ -1,7 +1,7 @@
 import { Link } from "@/i18n/navigation";
 import { ClientLocale } from "@/components/cabinet/ClientLocale";
 import { createClient } from "@/lib/supabase/server";
-import { getAppUser } from "@/lib/auth";
+import { getAppUser, isPointSenior } from "@/lib/auth";
 import { vnToday } from "@/lib/dates";
 import { acceptBookingAction, coverBookingAction, declineBookingAction } from "../actions";
 import { PageHeader } from "@/components/cabinet/PageHeader";
@@ -83,13 +83,23 @@ export default async function InstructorBookingsPage() {
     .select("id, date, amount, clients(name), services(name), instructor:users!instructor_id(name)")
     .gte("date", coverFrom.toISOString().slice(0, 10));
   if (view) recentQuery = recentQuery.eq("location", view);
-  const [first, recent] = await Promise.all([
+  // Старшему точки (0079) — сколько новых заявок его точки ждут подтверждения.
+  const newQuery = isPointSenior(user)
+    ? createAdminClient()
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "new")
+        .eq("location", user.location)
+    : null;
+  const [first, recent, newRes] = await Promise.all([
     // session_id в первом запросе — заодно проверка, накатана ли 0038: пока
     // колонки нет, привязывать заявку к занятию нечем, и кнопку показывать
     // незачем (нажатие всё равно ничего бы не сделало).
     bookingsQuery(`${cols}, paid, session_id`),
     recentQuery.order("date", { ascending: false }).limit(100),
+    newQuery,
   ]);
+  const newCount = newRes?.count ?? 0;
 
   const bookings = (first.data ?? []) as unknown as BookingRow[];
   const recentSessions = (recent.data ?? []) as unknown as SessionOption[];
@@ -127,6 +137,24 @@ export default async function InstructorBookingsPage() {
           </Link>
         }
       />
+
+      {newQuery && (
+        <Link
+          href="/instructor/requests"
+          className={`mt-4 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-semibold transition-colors ${
+            newCount > 0
+              ? "border-red-500/40 bg-red-500/10 text-red-600 hover:border-red-500"
+              : "border-line bg-surface text-muted hover:border-primary hover:text-primary"
+          }`}
+        >
+          <span>
+            {newCount > 0
+              ? `Новых заявок точки: ${newCount}. Подтвердите дату и время.`
+              : "Новых заявок точки нет"}
+          </span>
+          <span aria-hidden>→</span>
+        </Link>
+      )}
 
       {bookings.length === 0 && (
         <div className="mt-8 rounded-2xl border border-line bg-surface p-6 text-center text-muted">

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { isAdminLike, requireRole } from "@/lib/auth";
+import { isAdminLike, isPointSenior, paysInCrm, requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vnCurrentMonth } from "@/lib/dates";
@@ -38,17 +38,21 @@ export default async function InstructorLayout({
     .eq("status", "confirmed")
     .is("accepted_by", null);
   if (view) freeQuery = freeQuery.eq("location", view);
+  // ЗП вне CRM (0079): своей ЗП человек не видит нигде, считать её незачем.
+  const showPay = paysInCrm(user);
   const [stats, { count }] = await Promise.all([
-    getInstructorStats(
-      supabase,
-      user.id,
-      month,
-      isAdminLike(user.role) ? "admin" : "instructor",
-      // Доля 15% считается по чужим сессиям и сменам того же дня — их RLS
-      // инструктору не отдаёт, поэтому расчёт идёт под service-role (наружу
-      // уходит только итоговая сумма). Та же цифра, что на «Статистике».
-      createAdminClient(),
-    ),
+    showPay
+      ? getInstructorStats(
+          supabase,
+          user.id,
+          month,
+          isAdminLike(user.role) ? "admin" : "instructor",
+          // Доля 15% считается по чужим сессиям и сменам того же дня — их RLS
+          // инструктору не отдаёт, поэтому расчёт идёт под service-role (наружу
+          // уходит только итоговая сумма). Та же цифра, что на «Статистике».
+          createAdminClient(),
+        )
+      : null,
     freeQuery,
   ]);
   const activeCount = count ?? 0;
@@ -68,9 +72,11 @@ export default async function InstructorLayout({
         <Sidebar
           name={user.name}
           photoUrl={user.photo_url}
-          amountLabel={vnd(stats.salary)}
-          amountSub={`ЗП за ${month.label} · клиентов: ${stats.clientsCount}`}
+          amountLabel={stats ? vnd(stats.salary) : undefined}
+          amountSub={stats ? `ЗП за ${month.label} · клиентов: ${stats.clientsCount}` : undefined}
+          roleLabel={isPointSenior(user) ? "Старший инструктор" : "Инструктор"}
           activeCount={activeCount}
+          senior={isPointSenior(user)}
         />
         <main className="scroll-soft mt-4 min-w-0 md:mt-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:py-6">
           {isAdminLike(user.role) && <AdminViewBanner cabinet="инструктора" />}

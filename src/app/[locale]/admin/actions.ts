@@ -11,6 +11,7 @@ import {
   getActiveAppUser,
   isAdminLike,
   isOffice,
+  isPointSenior,
   type AppRole,
 } from "@/lib/auth";
 import {
@@ -130,6 +131,26 @@ async function requireBookingAuthor() {
 async function requireOffice() {
   const user = await getActiveAppUser();
   if (!user || !isOffice(user.role)) redirect("/login?next=/admin");
+  return user;
+}
+
+// Заявку ведёт офис или старший точки (0079, квест senior-instructor). Старший
+// работает только с заявками СВОЕЙ точки: точку заявки читаем из базы, а не
+// из формы. Заявки пишутся service_role (officeClient у не-админа), RLS здесь
+// ничего не ограничивает, поэтому проверка обязана быть в коде.
+async function requireBookingEditor(id: string) {
+  const user = await getActiveAppUser();
+  if (user && isOffice(user.role)) return user;
+  if (!user || !isPointSenior(user)) redirect("/login?next=/admin");
+  const { data, error } = await createAdminClient()
+    .from("bookings")
+    .select("location")
+    .eq("id", id)
+    .maybeSingle();
+  failIfError(error, "не удалось прочитать заявку");
+  if (!data || data.location !== user.location) {
+    throw new Error("Заявка другой точки: изменить её может только админ.");
+  }
   return user;
 }
 
@@ -315,9 +336,9 @@ export async function createBookingAction(
 
 // «Подтвердить»: сохранить данные созвона и опубликовать запись инструкторам.
 export async function confirmBookingAction(formData: FormData) {
-  const user = await requireOffice();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
+  const user = await requireBookingEditor(id);
   // Дату правят и при подтверждении (договорились на другой день), но
   // переносом это не считается: записи до подтверждения ещё не было.
   await updateBooking(user, id, {
@@ -336,10 +357,10 @@ export async function confirmBookingAction(formData: FormData) {
 // name/value кнопки в FormData при formAction-функции — через name="status"
 // сюда приходила пустота, и все кнопки статусов молча не работали.
 export async function setStatusAction(status: string, formData: FormData) {
-  const user = await requireOffice();
   const id = String(formData.get("id") ?? "");
   const allowed = ["confirmed", "done", "cancelled", "archived"];
   if (!id || !allowed.includes(status)) return;
+  const user = await requireBookingEditor(id);
 
   // Здесь жил вызов confirmPendingReward — он переводил награду агента из
   // «ожидает» в «подтверждена». Награды давно пишутся сразу `confirmed` (в
@@ -363,10 +384,10 @@ export async function setStatusAction(status: string, formData: FormData) {
 // «Выполнена» и указывает на то же занятие — денег это не добавляет (выручка
 // живёт на сессии, а сессия одна).
 export async function coverBookingAction(formData: FormData) {
-  const user = await requireOffice();
   const id = String(formData.get("id") ?? "");
   const sessionId = String(formData.get("sessionId") ?? "");
   if (!id || !sessionId) return;
+  const user = await requireBookingEditor(id);
 
   const supabase = await officeClient(user);
   // Занятие должно существовать: id приходит из формы, а формам не верим.
@@ -374,10 +395,14 @@ export async function coverBookingAction(formData: FormData) {
   // человека, иначе она не попадёт в «закрытые занятием» (isClosedDeal).
   const { data: session } = await supabase
     .from("sessions")
-    .select("id, client_id")
+    .select("id, client_id, location")
     .eq("id", sessionId)
     .maybeSingle();
   if (!session) return;
+  // Старший закрывает заявку только занятием своей точки.
+  if (isPointSenior(user) && session.location !== user.location) {
+    throw new Error("Занятие другой точки: привязать к нему заявку может только админ.");
+  }
 
   const { error } = await supabase
     .from("bookings")
@@ -1887,9 +1912,9 @@ export async function addMemberAction(formData: FormData) {
 // «Перенесена» (по rescheduled_at), но запись продолжает свой цикл.
 // «Сохранить»: обновить поля уже подтверждённой записи, статус не трогаем.
 export async function saveBookingAction(formData: FormData) {
-  const user = await requireOffice();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
+  const user = await requireBookingEditor(id);
   await updateBooking(user, id, {
     ...bookingFields(formData),
     ...rescheduleFields(formData),
@@ -1907,6 +1932,9 @@ async function bookingLocationPatch(
   formData: FormData,
 ): Promise<{ location?: SchoolLocation }> {
   if (!formData.has("location")) return {};
+  // Перенести заявку в другую точку может только офис: у старшего поля нет,
+  // а запрос мимо интерфейса увёл бы заявку из его же точки (0079).
+  if (!isOffice(user.role)) throw new Error("Сменить точку заявки может только админ.");
   const location = formData.get("location");
   if (!isSchoolLocation(location)) throw new Error(LOCATION_REQUIRED);
   const supabase = await officeClient(user);

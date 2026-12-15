@@ -211,12 +211,16 @@ export async function acceptBookingAction(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
-  const { error } = await createAdminClient()
+  let accept = createAdminClient()
     .from("bookings")
     .update({ accepted_by: user.id, accepted_at: new Date().toISOString() })
     .eq("id", id)
     .eq("status", "confirmed")
     .is("accepted_by", null);
+  // Инструктор с точкой принимает только заявки своей точки (0079): список
+  // и так её, а запрос мимо интерфейса не должен увести заявку другой точки.
+  if (user.location) accept = accept.eq("location", user.location);
+  const { error } = await accept;
   failIfError(error, "не удалось принять заявку");
 
   // Перерисовать счётчики (кнопка «Записи», бейдж в шапке) везде.
@@ -250,7 +254,7 @@ export async function declineBookingAction(formData: FormData) {
 //
 // Деньги не меняются: выручка живёт на сессии, а сессия остаётся одна.
 export async function coverBookingAction(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const id = String(formData.get("id") ?? "");
   const sessionId = String(formData.get("sessionId") ?? "");
   if (!id || !sessionId) return;
@@ -262,15 +266,17 @@ export async function coverBookingAction(formData: FormData) {
   // Занятие берём из базы, а не со слов формы: id в разметке подменяется.
   const { data: session } = await admin
     .from("sessions")
-    .select("id, client_id")
+    .select("id, client_id, location")
     .eq("id", sessionId)
     .maybeSingle();
   if (!session) return;
+  // Инструктор с точкой работает в своей точке (0079): и заявка, и занятие её.
+  if (user.location && session.location !== user.location) return;
 
   // Закрыть так можно только живую подтверждённую заявку. Условие на статус
   // заодно держит гонку: заявку, которую в этот момент оформляют через
   // «Записать клиента», перехватить уже не выйдет.
-  const { error } = await admin
+  let cover = admin
     .from("bookings")
     .update({
       status: "done",
@@ -280,6 +286,8 @@ export async function coverBookingAction(formData: FormData) {
     })
     .eq("id", id)
     .eq("status", "confirmed");
+  if (user.location) cover = cover.eq("location", user.location);
+  const { error } = await cover;
   // Тихо «закрывать» заявку без связи нельзя: получится ровно та дыра, ради
   // которой всё и затевалось.
   if (error) {

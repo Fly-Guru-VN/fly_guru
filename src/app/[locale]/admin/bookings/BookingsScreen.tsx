@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ClientLocale } from "@/components/cabinet/ClientLocale";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { dayLabel, vnToday } from "@/lib/dates";
 import {
   confirmBookingAction,
@@ -24,7 +25,7 @@ import { MemberLinkBar } from "@/components/cabinet/MemberLinkBar";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { failIfReadError } from "@/lib/dbError";
-import { getAppUser } from "@/lib/auth";
+import { getAppUser, isPointSenior } from "@/lib/auth";
 import { viewLocation } from "@/lib/viewLocation";
 import {
   LOCATION_LABELS,
@@ -162,9 +163,10 @@ function BookingCard({
   refDiscount,
   paymentMethods,
   coverCandidates,
-  base,
+  paths,
   srcLabel,
   showLocation,
+  canMoveLocation,
 }: {
   b: BookingRow;
   today: string;
@@ -177,14 +179,16 @@ function BookingCard({
   // Занятия, к которым эту заявку можно привязать: соседние по дате, чтобы в
   // списке не оказалась вся история школы.
   coverCandidates: SessionLink[];
-  /** Кабинет, из которого открыта лента: «/admin» или «/smm». */
-  base: string;
+  /** Куда ведут ссылки карточки: в кабинет того, кто открыл ленту. */
+  paths: BookingPaths;
   // Подпись канала: у рекламной метки название из «Материалов» («Баннер,
   // Фукуок» вместо phuquoc-banner), у ручного канала как записано.
   srcLabel: string | null;
   // Экран показывает обе точки: тогда заявку Фукуока метим бейджем. В режиме
   // одной точки он лишний, вся лента и так про неё.
   showLocation: boolean;
+  // Сменить точку заявки может только офис; старший ведёт свою точку (0079).
+  canMoveLocation: boolean;
 }) {
   const badge = statusBadge(b);
   const terminal = TERMINAL.includes(b.status);
@@ -316,7 +320,7 @@ function BookingCard({
             руками. */}
         {b.session && (
           <Link
-            href={`${base}/sessions`}
+            href={paths.sessions}
             className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-line/20 px-3 py-2 text-sm text-muted transition-colors hover:border-primary"
           >
             <span aria-hidden>🏄</span>
@@ -390,20 +394,22 @@ function BookingCard({
 
           {/* Точка (0077): гость ошибся или катание перенесли. Занятие или
               абонемент, которыми закрыта заявка, переезжают вместе с ней. */}
-          <label className="mb-2 block text-xs text-muted">
-            Точка
-            <select
-              name="location"
-              defaultValue={b.location}
-              className={`mt-1 ${inputClass}`}
-            >
-              {SCHOOL_LOCATIONS.map((loc) => (
-                <option key={loc} value={loc}>
-                  {LOCATION_LABELS[loc]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {canMoveLocation && (
+            <label className="mb-2 block text-xs text-muted">
+              Точка
+              <select
+                name="location"
+                defaultValue={b.location}
+                className={`mt-1 ${inputClass}`}
+              >
+                {SCHOOL_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {LOCATION_LABELS[loc]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <div className="grid grid-cols-2 items-end gap-2">
             {/* min-w-0: иначе нативный датапикер не даёт ячейке ужаться и
@@ -488,8 +494,8 @@ function BookingCard({
               <Link
                 href={
                   b.services?.category === "subscription"
-                    ? `${base}/subscriptions?booking=${b.id}`
-                    : `${base}/record?booking=${b.id}`
+                    ? paths.subscription(b.id)
+                    : paths.record(b.id)
                 }
                 className={b.status === "confirmed" ? btnAccent : btnGhost}
               >
@@ -615,19 +621,52 @@ const FILTERS: { key: string; label: string }[] = [
   { key: "archived", label: "Архив" },
 ];
 
+// Ссылки ленты. У офиса это его кабинет (/admin, /smm), у старшего точки —
+// кабинет инструктора, где адреса свои (абонемент там в единственном числе).
+interface BookingPaths {
+  list: string;
+  sessions: string;
+  record: (id: string) => string;
+  subscription: (id: string) => string;
+}
+
+function officePaths(base: string): BookingPaths {
+  return {
+    list: `${base}/bookings`,
+    sessions: `${base}/sessions`,
+    record: (id) => `${base}/record?booking=${id}`,
+    subscription: (id) => `${base}/subscriptions?booking=${id}`,
+  };
+}
+
+const SENIOR_PATHS: BookingPaths = {
+  list: "/instructor/requests",
+  sessions: "/instructor/sessions",
+  record: (id) => `/instructor/record?booking=${id}`,
+  subscription: (id) => `/instructor/subscription?booking=${id}`,
+};
+
 export async function BookingsScreen({
   searchParams,
   base,
 }: {
   searchParams: Promise<{ status?: string }>;
-  /** Кабинет, из которого открыт экран: «/admin» или «/smm». */
+  /** Кабинет, из которого открыт экран: «/admin», «/smm» или «/instructor»
+   *  (старший точки, 0079). */
   base: string;
 }) {
   const { status: filter = "" } = await searchParams;
-  const supabase = await createClient();
   const today = vnToday();
   const user = await getAppUser();
-  const location = await viewLocation(user);
+  // Старший точки видит ленту своей точки (0079). Читаем служебным ключом и
+  // режем по его точке здесь: своя RLS отдаёт инструктору только его
+  // занятия, а для «учтён в занятии» нужны занятия точки. Права на запись
+  // проверяет каждое действие (admin/actions → requireBookingEditor).
+  const senior = base === "/instructor" && isPointSenior(user);
+  if (base === "/instructor" && !senior) return null;
+  const supabase = senior ? createAdminClient() : await createClient();
+  const paths = senior ? SENIOR_PATHS : officePaths(base);
+  const location = senior ? user.location : await viewLocation(user);
   const locationField = locationFieldProps(user ?? { role: "admin", location: null }, location);
   const [paymentMethods, channels, materialsRes] = await Promise.all([
     getActiveDict(supabase, "payment_methods"),
@@ -764,7 +803,7 @@ export async function BookingsScreen({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Link
-            href={`${base}/bookings`}
+            href={paths.list}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
               filter === ""
                 ? "bg-primary text-white"
@@ -794,7 +833,7 @@ export async function BookingsScreen({
               {FILTERS.filter((f) => f.key).map((f) => (
                 <Link
                   key={f.key}
-                  href={`${base}/bookings?status=${f.key}`}
+                  href={`${paths.list}?status=${f.key}`}
                   className={`block px-3 py-2 text-sm transition-colors hover:bg-primary/5 ${
                     filter === f.key ? "font-bold text-primary" : "text-ink"
                   }`}
@@ -805,13 +844,17 @@ export async function BookingsScreen({
             </div>
           </details>
         </div>
-        <BookingCreateForm
-          services={services}
-          today={today}
-          paymentMethods={paymentMethods}
-          channels={channels}
-          location={locationField}
-        />
+        {/* Новую заявку старший не заводит: гостя на пляже он записывает
+            сразу занятием («Записать клиента»). */}
+        {!senior && (
+          <BookingCreateForm
+            services={services}
+            today={today}
+            paymentMethods={paymentMethods}
+            channels={channels}
+            location={locationField}
+          />
+        )}
       </div>
 
       {bookings.length === 0 && (
@@ -827,9 +870,10 @@ export async function BookingsScreen({
             refDiscount={refDiscounts.get(b.phone)}
             paymentMethods={paymentMethods}
             coverCandidates={coverCandidatesFor(b)}
-            base={base}
+            paths={paths}
             srcLabel={naming.labelOf(b.src)}
             showLocation={!location}
+            canMoveLocation={!senior}
           />
         ))}
       </div>
