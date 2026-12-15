@@ -37,6 +37,7 @@ async function loadStaff(
     sickLeaves: m.sickLeaves ?? [],
     noSubsShareFrom: m.noSubsShareFrom ?? null,
     location: m.location,
+    noCrmPayFrom: m.noCrmPayFrom ?? null,
   }));
 }
 

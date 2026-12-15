@@ -7,6 +7,7 @@ import {
   openSickLeaveAction,
   rehireInstructorAction,
   setHiredAtAction,
+  setNoCrmPayAction,
   setNoSubsShareAction,
   setSeniorAction,
   setStaffLocationAction,
@@ -58,12 +59,13 @@ export interface StaffRow {
   sickLeaves: SickLeave[]; // больничные (0069), по возрастанию даты начала
   noSubsShareFrom: string | null; // без доли котла абонементов с этого дня (0070)
   location: SchoolLocation | null; // точка (0077); null = видит обе
+  noCrmPayFrom: string | null; // ЗП вне CRM с этого дня (0079)
 }
 
 const TITLE = { instructor: "Инструкторы", smm: "СММ", mechanic: "Механик" };
 const HINT = {
   instructor:
-    "Нажмите на имя, чтобы открыть даты, деньги, больничный и вход в кабинет. Старший отвечает за утренний осмотр оборудования: это пометка для людей, смену все открывают одинаково.",
+    "Нажмите на имя, чтобы открыть даты, деньги, больничный и вход в кабинет. Старший точки ведёт заявки своей точки и видит её расходы, как админ, но только своей точки.",
   smm: "Фикс за неделю и 1% с выручки начисляются только за дни между первым и последним рабочим днём.",
   mechanic:
     "Оклад за месяц начисляется только за дни между первым и последним рабочим днём.",
@@ -206,6 +208,9 @@ export function StaffManager({
                     {withSenior && s.senior && (
                       <span className={`${badge} bg-sky-100 text-sky-800`}>старший</span>
                     )}
+                    {s.noCrmPayFrom && (
+                      <span className={`${badge} bg-violet-100 text-violet-800`}>ЗП вне CRM</span>
+                    )}
                     {openLeave(s) && (
                       <span className={`${badge} bg-amber-100 text-amber-800`}>
                         на больничном с {shortDay(openLeave(s)!.from)}
@@ -226,12 +231,17 @@ export function StaffManager({
 
                 <div className="grid gap-3 border-t border-slate-200 p-3 lg:grid-cols-2">
                   <Block tone="work" title="Работа">
-                    <WorkControls s={s} withSenior={withSenior} />
+                    <WorkControls s={s} withSenior={withSenior} today={today} />
                   </Block>
 
                   {kind === "instructor" && (
-                    <Block tone="money" title="Деньги: доля с абонементов">
-                      <SubsShareControls s={s} today={today} />
+                    <Block tone="money" title="Деньги">
+                      <NoCrmPayControls s={s} today={today} />
+                      {!s.noCrmPayFrom && (
+                        <div className="mt-3 border-t border-slate-200 pt-3">
+                          <SubsShareControls s={s} today={today} />
+                        </div>
+                      )}
                     </Block>
                   )}
 
@@ -345,7 +355,15 @@ export function StaffManager({
 
 // Первый рабочий день (от него идёт доля с абонементов у новичка) и
 // старшинство. Увольнение — в «Опасной зоне»: оно закрывает вход.
-function WorkControls({ s, withSenior }: { s: StaffRow; withSenior: boolean }) {
+function WorkControls({
+  s,
+  withSenior,
+  today,
+}: {
+  s: StaffRow;
+  withSenior: boolean;
+  today: string;
+}) {
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
       <form action={setHiredAtAction} className="flex flex-wrap items-end gap-2">
@@ -363,7 +381,9 @@ function WorkControls({ s, withSenior }: { s: StaffRow; withSenior: boolean }) {
           Сохранить
         </button>
       </form>
-      {/* Точка (0077): инструктор и механик видят и записывают только её. */}
+      {/* Точка (0077): инструктор и механик видят и записывают только её.
+          Перевод с датой (0079): котёл абонементов за дни до неё остаётся по
+          прежней точке. Дата только сегодня или раньше. */}
       <form action={setStaffLocationAction} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="id" value={s.id} />
         <label className={fieldLabel}>
@@ -377,17 +397,41 @@ function WorkControls({ s, withSenior }: { s: StaffRow; withSenior: boolean }) {
             ))}
           </select>
         </label>
-        <button type="submit" className={btn}>
-          Сохранить
-        </button>
+        <label className={fieldLabel}>
+          С какого дня
+          <input
+            type="date"
+            name="from"
+            defaultValue={today}
+            max={today}
+            required
+            className={dateInput}
+          />
+        </label>
+        <ConfirmSubmit
+          message={`Сменить точку ${s.name}? С выбранного дня условия новой точки: доля с абонементов, заявки и календарь. Дни до этой даты считаются по прежней точке.`}
+          className={btn}
+        >
+          Перевести
+        </ConfirmSubmit>
       </form>
       {withSenior && (
-        <form action={setSeniorAction}>
+        <form action={setSeniorAction} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="id" value={s.id} />
           <input type="hidden" name="senior" value={s.senior ? "false" : "true"} />
-          <button type="submit" className={btn}>
-            {s.senior ? "Снять старшинство" : "Сделать старшим"}
-          </button>
+          <ConfirmSubmit
+            message={
+              s.senior
+                ? `Снять с ${s.name} старшего точки? Новые заявки и чужие расходы точки он больше не увидит.`
+                : `Сделать ${s.name} старшим точки? Он будет подтверждать и отменять заявки своей точки и видеть все её расходы.`
+            }
+            className={btn}
+          >
+            {s.senior ? "Снять старшего" : "Сделать старшим точки"}
+          </ConfirmSubmit>
+          {!s.location && !s.senior && (
+            <span className="text-xs text-slate-600">работает только с точкой</span>
+          )}
         </form>
       )}
     </div>
@@ -491,6 +535,45 @@ function SickLeaveControls({ s, today }: { s: StaffRow; today: string }) {
 // человека, а не событие: с выбранного дня абонементы делятся без него, ему
 // остаются только свои выходы. Дата нужна, чтобы не пересчитать задним числом
 // уже выплаченные недели.
+// ЗП вне CRM (0079, решение David от 15.12.2026): у старшего Фукуока своя
+// схема с владельцем. С этой даты его выходы, туры и доли не начисляются, в
+// «Выплате ЗП» его нет, и свою ЗП в кабинете он не видит. Его чеки при этом
+// идут в базу дня: долю с них получает обычный инструктор смены.
+function NoCrmPayControls({ s, today }: { s: StaffRow; today: string }) {
+  return s.noCrmPayFrom ? (
+    <form action={setNoCrmPayAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <input type="hidden" name="id" value={s.id} />
+      <input type="hidden" name="from" value="" />
+      <span className="text-sm text-ink">
+        ЗП вне CRM с {shortDay(s.noCrmPayFrom)}: система её не считает и не показывает
+      </span>
+      <ConfirmSubmit
+        message={`Снова считать ЗП ${s.name} в CRM? В том числе за дни с ${shortDay(s.noCrmPayFrom)}: ему начислятся выходы и доли за эти дни, а доли остальных за них уменьшатся.`}
+        className={btn}
+      >
+        Считать в CRM
+      </ConfirmSubmit>
+    </form>
+  ) : (
+    <form action={setNoCrmPayAction} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="id" value={s.id} />
+      <span className="w-full text-xs text-slate-700">
+        Сейчас ЗП считается в CRM, как у всех.
+      </span>
+      <label className={fieldLabel}>
+        ЗП вне CRM с
+        <input type="date" name="from" defaultValue={today} required className={dateInput} />
+      </label>
+      <ConfirmSubmit
+        message={`ЗП ${s.name} больше не считать в CRM? С этой даты ему не начисляются выходы, туры и доли, его нет в «Выплате ЗП», и свою ЗП в кабинете он не видит. Его занятия по-прежнему дают долю обычному инструктору смены.`}
+        className={btn}
+      >
+        ЗП вне CRM
+      </ConfirmSubmit>
+    </form>
+  );
+}
+
 function SubsShareControls({ s, today }: { s: StaffRow; today: string }) {
   return s.noSubsShareFrom ? (
     <form action={setNoSubsShareAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -510,14 +593,14 @@ function SubsShareControls({ s, today }: { s: StaffRow; today: string }) {
     <form action={setNoSubsShareAction} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="id" value={s.id} />
       <span className="w-full text-xs text-slate-700">
-        Сейчас получает долю 15% с абонементов, как все.
+        Сейчас получает долю с абонементов, как все.
       </span>
       <label className={fieldLabel}>
         Не давать долю с
         <input type="date" name="from" defaultValue={today} required className={dateInput} />
       </label>
       <ConfirmSubmit
-        message={`${s.name} больше не получает долю с абонементов? С этой даты 15% с абонементов делят остальные, а ему идут только свои выходы: фикс за смену и 15% с занятий дня.`}
+        message={`${s.name} больше не получает долю с абонементов? С этой даты долю с абонементов делят остальные, а ему идут только свои выходы: фикс за смену и доля с занятий дня.`}
         className={btn}
       >
         Не давать долю

@@ -2877,14 +2877,84 @@ export async function setStaffLocationAction(formData: FormData) {
   if (!id) return;
   const raw = String(formData.get("location") ?? "");
   if (raw && !isSchoolLocation(raw)) return;
+  const location = (raw || null) as SchoolLocation | null;
+  // С какого дня (0079, решение David от 15.12.2026): сегодня или в прошлом.
+  // Будущую дату не принимаем: кабинет показывает текущую точку, и
+  // переключаться сам в назначенный день он не умеет.
+  const today = vnToday();
+  const fromRaw = String(formData.get("from") ?? "").trim();
+  const from = DAY_RE.test(fromRaw) ? fromRaw : today;
+  if (from > today) throw new Error("Дата перевода: сегодня или раньше.");
+
+  const admin = createAdminClient();
+  const { data: staff, error: readError } = await admin
+    .from("users")
+    .select("id, location")
+    .eq("id", id)
+    .in("role", EMPLOYMENT_ROLES)
+    .maybeSingle();
+  failIfError(readError, "не удалось прочитать сотрудника");
+  if (!staff) return;
+
+  // История точек (0079). Если её почему-то нет (сотрудник заведён после
+  // миграции), сначала фиксируем прежнюю точку «с начала времён»: иначе дни до
+  // перевода считались бы уже по новой точке.
+  const { data: spans, error: spansError } = await admin
+    .from("staff_locations")
+    .select("id")
+    .eq("user_id", id)
+    .limit(1);
+  failIfError(spansError, "не удалось прочитать историю точек");
+  if (!spans || spans.length === 0) {
+    const { error } = await admin
+      .from("staff_locations")
+      .insert({ user_id: id, location: staff.location ?? null, from_day: "2000-01-01" });
+    failIfError(error, "не удалось сохранить историю точек");
+  }
+  // Перевод с этой даты отменяет более поздние записи: точка с этого дня одна.
+  const { error: dropError } = await admin
+    .from("staff_locations")
+    .delete()
+    .eq("user_id", id)
+    .gt("from_day", from);
+  failIfError(dropError, "не удалось сохранить историю точек");
+  const user = await getActiveAppUser();
+  const { error: spanError } = await admin
+    .from("staff_locations")
+    .upsert(
+      { user_id: id, location, from_day: from, created_by: user?.id ?? null },
+      { onConflict: "user_id,from_day" },
+    );
+  failIfError(spanError, "не удалось сохранить историю точек");
+
+  const { error } = await admin
+    .from("users")
+    .update({ location })
+    .eq("id", id)
+    .in("role", EMPLOYMENT_ROLES);
+  failIfError(error, "не удалось сохранить точку сотрудника");
+  revalidatePath("/", "layout");
+}
+
+// ── ЗП вне CRM (0079, решение David от 15.12.2026) ──────────────────────────
+//
+// У старшего Фукуока (партнёр владельца) зарплата по своей схеме: CRM её не
+// считает и не показывает. Храним дату, с которой это действует, как у
+// no_subs_share_from: прошлые недели не пересчитываются. Пустая дата =
+// обычная ЗП. Только инструкторам.
+export async function setNoCrmPayAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const raw = String(formData.get("from") ?? "").trim();
+  if (!id || (raw && !DAY_RE.test(raw))) return;
 
   const admin = createAdminClient();
   const { error } = await admin
     .from("users")
-    .update({ location: raw || null })
+    .update({ no_crm_pay_from: raw || null })
     .eq("id", id)
-    .in("role", EMPLOYMENT_ROLES);
-  failIfError(error, "не удалось сохранить точку сотрудника");
+    .eq("role", "instructor");
+  failIfError(error, "не удалось сохранить, считается ли ЗП в CRM");
   revalidatePath("/", "layout");
 }
 
