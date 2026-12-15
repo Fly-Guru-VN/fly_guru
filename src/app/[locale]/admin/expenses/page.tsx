@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getAppUser } from "@/lib/auth";
-import { locationFieldProps } from "@/lib/locations";
+import { LOCATION_LABELS, VENUE_SHARE_LOCATION, locationFieldProps } from "@/lib/locations";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 import { viewLocation } from "@/lib/viewLocation";
 import { vnMonth, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
@@ -57,8 +58,12 @@ export default async function AdminExpensesPage({
 
   const supabase = await createClient();
   const user = await getAppUser();
+  // Точка из переключателя: в режиме точки все цифры экрана только её.
+  const view = await viewLocation(user);
+  // Площадка (Marina) есть только у Нячанга: на Фукуоке строку не показываем.
+  const hasVenue = !view || view === VENUE_SHARE_LOCATION;
   const [fin, categories, allCategories] = await Promise.all([
-    getFinance(supabase, month),
+    getFinance(supabase, month, view),
     getActiveDict(supabase, "expense_categories"), // активные — для выпадашки
     getFullDict(supabase, "expense_categories"), // все (в т.ч. скрытые) — для управления
   ]);
@@ -67,15 +72,18 @@ export default async function AdminExpensesPage({
     <div>
       <PageHeader
         title="Расходы"
-        hint="Куда уходят деньги за месяц"
+        hint={view ? `Куда уходят деньги за месяц · ${LOCATION_LABELS[view]}` : "Куда уходят деньги за месяц"}
       />
-      <PageNote>Считаем живыми деньгами: из выручки уходит доля Marina (35%) и всё, что вы реально выдали — зарплаты, агентам, траты. Зарплату вносите во вкладке «Выплата зарплаты», сюда — только не-зарплату: аренду, топливо, запчасти, рекламу. Начисленная, но не выданная ЗП стоит справкой внизу и остаток не уменьшает.</PageNote>
+      <PageNote>Считаем живыми деньгами: из выручки уходит доля Marina (35%, только Нячанг) и всё, что вы реально выдали — зарплаты, агентам, траты. Зарплату вносите во вкладке «Выплата зарплаты», сюда — только не-зарплату: аренду, топливо, запчасти, рекламу. Начисленная, но не выданная ЗП стоит справкой внизу и остаток не уменьшает.</PageNote>
 
       <MonthSwitcher ym={ym} basePath="/admin/expenses" />
 
       {/* Итог наверху — сколько денег осталось на руках за месяц */}
       <div className="mt-3 rounded-2xl border border-line bg-surface p-4">
-        <p className="text-xs text-muted">Деньги на руках за {month.label}</p>
+        <p className="text-xs text-muted">
+          Деньги на руках за {month.label}
+          {view && ` · ${LOCATION_LABELS[view]}`}
+        </p>
         <p className="mt-1 text-3xl font-bold text-primary">
           {vnd(fin.cashLeft)}
         </p>
@@ -101,14 +109,22 @@ export default async function AdminExpensesPage({
       <section className="mt-3 rounded-2xl border border-line bg-surface p-4">
         <h2 className="font-bold">Ушло</h2>
         <p className="mt-1 text-xs text-muted">
-          Доля Marina считается из выручки сама, остальное — по факту выдачи.
+          {hasVenue
+            ? "Доля Marina считается из выручки сама, остальное — по факту выдачи."
+            : "Площадке на Фукуоке школа ничего не отдаёт, всё по факту выдачи."}
         </p>
         <div className="mt-3 space-y-1">
-          <Row
-            label="Marina Beach"
-            hint="35% выручки без комиссий агентов и без экскурсий/сафари"
-            value={vnd(fin.marina)}
-          />
+          {hasVenue && (
+            <Row
+              label="Marina Beach"
+              hint={
+                view
+                  ? "35% выручки без комиссий агентов и без экскурсий/сафари"
+                  : "35% выручки Нячанга без комиссий агентов и без экскурсий/сафари"
+              }
+              value={vnd(fin.marina)}
+            />
+          )}
           <Row
             label="Выдано зарплат"
             hint="вкладка «Выплата зарплаты»"
@@ -187,8 +203,9 @@ export default async function AdminExpensesPage({
                 className="flex items-baseline justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {e.category ?? "Без категории"}
+                  <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <span className="truncate">{e.category ?? "Без категории"}</span>
+                    {!view && e.location === "phuquoc" && <PhuQuocBadge />}
                   </p>
                   <p className="truncate text-xs text-muted">
                     {e.date}
@@ -226,7 +243,7 @@ export default async function AdminExpensesPage({
               categories={categories}
               location={locationFieldProps(
                 user ?? { role: "admin", location: null },
-                await viewLocation(user),
+                view,
               )}
             />
           </div>

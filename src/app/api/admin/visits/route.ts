@@ -11,6 +11,8 @@ import {
   sortVisits,
 } from "@/lib/visits";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
+import { LOCATION_LABELS, rowLocation } from "@/lib/locations";
+import { viewLocation } from "@/lib/viewLocation";
 
 // CSV таблицы визитов со «Статистики»: /api/admin/visits?from&to&cat&inst&pay&ch&sort&dir.
 // Параметры — те же, что у страницы, и считает всё та же lib/visits: файл не
@@ -42,7 +44,10 @@ export async function GET(request: NextRequest) {
   const range = custom ? vnPeriod(from, to) : week;
 
   const supabase = await createClient();
-  const { rows, visitsOf } = await loadVisits(supabase, range);
+  // Точка — та же, что на экране: переключатель админки живёт в cookie этого
+  // браузера, и файл с ним совпадает (решение David 15.12: фильтр + колонка).
+  const location = await viewLocation(user);
+  const { rows, visitsOf } = await loadVisits(supabase, range, location);
   const filtered = filterVisits(rows, {
     cat: p.get("cat") ?? "",
     inst: p.get("inst") ?? "",
@@ -69,6 +74,7 @@ export async function GET(request: NextRequest) {
       "Записал",
       "Списано минут",
       "Визитов всего",
+      "Точка",
     ],
   ];
   for (const r of sorted) {
@@ -88,6 +94,7 @@ export async function GET(request: NextRequest) {
       r.creator?.name ?? "",
       r.subscription_id ? (r.minutes_used ?? 0) : "",
       visitsOf(r),
+      LOCATION_LABELS[rowLocation(r)],
     ]);
   }
   out.push([

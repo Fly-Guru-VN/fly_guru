@@ -14,6 +14,9 @@ import {
 } from "@/lib/dates";
 import { vnd, type StatsRange } from "@/lib/stats";
 import { getSourcesReport, type SourceKind } from "@/lib/sources";
+import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
+import { LOCATION_LABELS } from "@/lib/locations";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PeriodBar } from "@/components/cabinet/PeriodBar";
 import { CopyLink } from "../CopyLink";
@@ -67,12 +70,17 @@ export async function SourcesScreen({
   const label = custom ? `${from} — ${to}` : vnRangeLabel(week.fromDay, week.lastDay);
 
   const supabase = await createClient();
-  const report = await getSourcesReport(supabase, range);
+  // Точка из переключателя админки; у СММ без точки null = обе, как было.
+  const location = await viewLocation(await getAppUser());
+  const report = await getSourcesReport(supabase, range, location);
   const { totals } = report;
 
   return (
     <div>
-      <PageHeader title="Источники" hint={label} />
+      <PageHeader
+        title="Источники"
+        hint={location ? `${label} · ${LOCATION_LABELS[location]}` : label}
+      />
 
       <PeriodBar
         presets={[

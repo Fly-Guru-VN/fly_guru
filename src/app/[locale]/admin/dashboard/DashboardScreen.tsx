@@ -19,6 +19,15 @@ import {
 import { buildPaymentBreakdown, SUBS_CAT, type PaymentInput } from "@/lib/payments";
 import { getFinance } from "@/lib/finance";
 import { isClosedDeal } from "@/lib/sources";
+import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
+import {
+  LOCATION_LABELS,
+  VENUE_SHARE_LOCATION,
+  atLocation,
+  rowLocation,
+  type SchoolLocation,
+} from "@/lib/locations";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PeriodBar } from "@/components/cabinet/PeriodBar";
 import { VisitsTable, type VisitCell, type VisitColumn } from "./VisitsTable";
@@ -208,6 +217,13 @@ export async function DashboardScreen({
   const csvHref = href({}).replace(`${base}/dashboard`, "/api/admin/visits");
 
   const supabase = await createClient();
+  // Точка из переключателя админки (cookie). Та же функция стоит в выгрузке
+  // /api/admin/visits, поэтому файл совпадает с экраном. У СММ без точки
+  // это null = обе точки, как и было.
+  const location = await viewLocation(await getAppUser());
+  const where = location ? LOCATION_LABELS[location] : null;
+  // Площадка (Marina) есть только у Нячанга.
+  const hasVenue = !location || location === VENUE_SHARE_LOCATION;
   const [
     // rows — строки таблицы (занятия + продажи абонементов), sessions — только
     // занятия: на них по-прежнему считаются графики и средний чек.
@@ -220,10 +236,10 @@ export async function DashboardScreen({
   ] = await Promise.all([
     // Строки таблицы + счётчик визитов клиента за всю историю (lib/visits —
     // тот же расчёт использует выгрузка CSV).
-    loadVisits(supabase, range),
+    loadVisits(supabase, range, location),
     // Дебиторка всей школы (не периода): проданные, но неоплаченные.
     // Отменённые отсеиваем в JS ниже — с них уже никто не заплатит (п.13).
-    supabase.from("subscriptions").select("price, status").is("paid_at", null),
+    supabase.from("subscriptions").select("location, price, status").is("paid_at", null),
     supabase
       .from("clients")
       .select("id")
@@ -231,7 +247,7 @@ export async function DashboardScreen({
       .lt("created_at", range.toIso),
     supabase
       .from("bookings")
-      .select("status, src, ref_code, client_id, service:services!service_id(price)")
+      .select("location, status, src, ref_code, client_id, service:services!service_id(price)")
       .gte("created_at", range.fromIso)
       .lt("created_at", range.toIso),
     // Названия рекламных меток: по ним «Instagram», выбранный руками в форме,
@@ -240,14 +256,18 @@ export async function DashboardScreen({
     // Финмодель периода — та же, что на вкладке «Расходы» (lib/finance).
     // Без блока прибыли её не считаем вовсе: лишний поход в базу, а у СММщика
     // ещё и нет доступа к расходам школы (0040).
-    showProfit ? getFinance(supabase, range) : Promise.resolve(null),
+    showProfit ? getFinance(supabase, range, location) : Promise.resolve(null),
   ]);
 
   // Оплаченные в периоде абонементы приходят теми же строками, что и занятия
   // (lib/visits) — отдельного запроса к subscriptions больше не нужно.
   const paidSubs = rows.filter((r) => r.sale);
   const paidSubsSum = paidSubs.reduce((s, r) => s + r.amount, 0);
-  const unpaid = (unpaidSubsRes.data ?? []).filter((r) => r.status !== "cancelled");
+  // Абонемент общий, но относится к точке продажи: в режиме точки — её долги.
+  const unpaid = atLocation(
+    (unpaidSubsRes.data ?? []) as { location: SchoolLocation; price: number | null; status: string }[],
+    location,
+  ).filter((r) => r.status !== "cancelled");
   const unpaidSum = unpaid.reduce((s, r) => s + (r.price ?? 0), 0);
 
   // Фильтры-чипсы собираем из строк периода: только то, что реально было.
@@ -311,6 +331,8 @@ export async function DashboardScreen({
     creator: r.creator?.name ?? "—",
     visits: String(visitsOf(r) || "—"),
     sale: r.sale === true,
+    // Бейдж только в «Все»: в режиме точки все строки и так её.
+    phuQuoc: !location && rowLocation(r) === "phuquoc",
   }));
   const tableColumns: VisitColumn[] = COLUMNS.map((c) => {
     const active = sort === c.key;
@@ -364,13 +386,17 @@ export async function DashboardScreen({
   ];
 
   // Заявки периода: воронка, источники, потерянная прибыль с отменённых.
-  const bookings = (bookingsRes.data ?? []) as unknown as {
-    status: string;
+  const bookings = atLocation(
+    (bookingsRes.data ?? []) as unknown as {
+      location: SchoolLocation;
+      status: string;
     src: string | null;
     ref_code: string | null;
-    client_id: string | null;
-    service: { price: number | null } | null;
-  }[];
+      client_id: string | null;
+      service: { price: number | null } | null;
+    }[],
+    location,
+  );
   const naming = channelNaming(
     (materialsRes.data ?? []) as { src: string; label: string }[],
   );
@@ -473,7 +499,7 @@ export async function DashboardScreen({
     // Ширину задаёт колонка контента в layout кабинета (как у остальных
     // вкладок) — отдельного «вырывания» на всю ширину больше нет.
     <div>
-      <PageHeader title="Статистика" hint={label} />
+      <PageHeader title="Статистика" hint={where ? `${label} · ${where}` : label} />
 
       {/* Период: готовые отрезки слева, свои даты справа — одной строкой
           (PeriodBar). Раньше это занимало три яруса, и цифры начинались
@@ -539,7 +565,8 @@ export async function DashboardScreen({
               <span className="font-semibold text-ink">{vnd(paidSubsSum)}</span>
             </p>
             <p>
-              Новых клиентов: {(clientsRes.data ?? []).length} · заявок: {bookings.length}{" "}
+              {/* Клиенты общие на обе точки, без своей точки: число по школе. */}
+              Новых клиентов{where ? " (по школе)" : ""}: {(clientsRes.data ?? []).length} · заявок: {bookings.length}{" "}
               (выполнено {doneCount}, отменено {cancelledCount})
             </p>
             {lostSum > 0 && (
@@ -552,7 +579,7 @@ export async function DashboardScreen({
           {unpaid.length > 0 && (
             <p className="mt-3 border-t border-line/70 pt-2 text-xs text-muted">
               Ожидают оплату: {unpaid.length} абонемент(а) на {vnd(unpaidSum)} — в итоги
-              не входят (всего по школе).
+              не входят ({where ? `всего по точке ${where}` : "всего по школе"}).
             </p>
           )}
         </div>
@@ -564,17 +591,23 @@ export async function DashboardScreen({
             помогали, — с 14.08.2026 остался один ответ: сколько на руках. */}
         {showProfit && fin && (
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="text-xs text-muted">Деньги на руках за период</p>
+          <p className="text-xs text-muted">
+            Деньги на руках за период{where ? ` · ${where}` : ""}
+          </p>
           <p className="mt-1 text-3xl font-bold text-primary">{vnd(fin.cashLeft)}</p>
           <div className="mt-3 space-y-1 text-sm text-muted">
             <p className="flex items-baseline justify-between gap-2">
               <span>Пришло</span>
               <span className="font-semibold text-ink">{vnd(fin.revenue)}</span>
             </p>
-            <p className="flex items-baseline justify-between gap-2">
-              <span>Marina Beach · 35% без туров</span>
-              <span className="font-semibold text-ink">−{vnd(fin.marina)}</span>
-            </p>
+            {hasVenue && (
+              <p className="flex items-baseline justify-between gap-2">
+                <span>
+                  Marina Beach · 35% без туров{location ? "" : ", только Нячанг"}
+                </span>
+                <span className="font-semibold text-ink">−{vnd(fin.marina)}</span>
+              </p>
+            )}
             <p className="flex items-baseline justify-between gap-2">
               <span>Выдано зарплат</span>
               <span className="font-semibold text-ink">−{vnd(fin.paidStaff)}</span>

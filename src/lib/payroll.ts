@@ -13,6 +13,7 @@ import { buildPayWeeks, type PayWeek } from "@/lib/payrollWeeks";
 import { getCrmPayout, getCrmShare, type CrmPayout } from "@/lib/finance";
 import { dayShort, monthName, vnMonth, vnPeriod, vnShiftDays, vnToday } from "@/lib/dates";
 import { failIfReadError } from "@/lib/dbError";
+import { VENUE_SHARE_LOCATION, type SchoolLocation } from "@/lib/locations";
 import {
   getMonthlyFixedPay,
   getSmmFixedPay,
@@ -130,6 +131,12 @@ export interface DueRow {
   /** Инструктор: сколько заработал за идущую неделю (сб–пт) и когда выплата. */
   thisWeek?: { earned: number; fromDay: string; payday: string };
   photoUrl: string | null;
+  /**
+   * Точка человека (0077). null/нет — без точки (СММ, прочий штат): такой
+   * виден в режиме любой точки. Долг от точки не зависит: одна цифра на
+   * человека по обеим точкам (решение David 14.12).
+   */
+  location?: SchoolLocation | null;
   employmentLabel: string | null;
   /** Уволен на сегодня. Рассчитавшийся уволенный из списка убирается. */
   fired: boolean;
@@ -484,9 +491,13 @@ function tourDetail(s: { salaryFromTours: number; toursCount: number }) {
     : [];
 }
 
+// location — режим точки в админке: остаются люди этой точки и люди без точки
+// (агенты = Нячанг). Суммы каждого человека считаются как и раньше, по обеим
+// точкам; фильтр только убирает строки и пункты формы. null = все.
 export async function getMonthlyPayroll(
   supabase: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<MonthlyPayroll> {
   const lastDay = lastDayOf(range);
   const filter = { fromDay: range.fromDay, lastDay };
@@ -568,6 +579,9 @@ export async function getMonthlyPayroll(
     sumFor([...staffPaidToDate, ...agentPaidToDate], kind, id);
 
   const rows: DueRow[] = [];
+  // Виден ли человек в режиме точки: без точки — везде.
+  const here = (loc: SchoolLocation | null | undefined) =>
+    !location || !loc || loc === location;
 
   // Человек попадает в список, если работал в выбранном периоде ИЛИ где-то
   // после точки отсчёта: сальдо уволенного в июле уже не покажешь, а вот
@@ -625,6 +639,7 @@ export async function getMonthlyPayroll(
             }
           : undefined,
         photoUrl: u.photoUrl ?? null,
+        location: u.location ?? null,
         employmentLabel: employmentLabel(u),
         fired: isFired(u),
         details: [
@@ -709,6 +724,7 @@ export async function getMonthlyPayroll(
       left: accruedToDate - paidAll,
       due: accruedToDate - paidAll,
       photoUrl: u.photoUrl ?? null,
+        location: u.location ?? null,
       employmentLabel: employmentLabel(u),
       fired: isFired(u),
       monthly:
@@ -792,6 +808,8 @@ export async function getMonthlyPayroll(
       left: rewardToDate.sum - paidAll,
       due: rewardToDate.sum - paidAll,
       photoUrl: agentPhoto.get(id) ?? null,
+      // Выплаты агентам считаются нячангскими (решение David 14.12).
+      location: VENUE_SHARE_LOCATION,
       employmentLabel: null,
       fired: false,
       details: [
@@ -836,6 +854,7 @@ export async function getMonthlyPayroll(
       left: fixToDate.amount + fixToDate.current - paidAll,
       due: fixToDate.amount + fixToDate.current - paidAll,
       photoUrl: u.photoUrl ?? null,
+        location: u.location ?? null,
       employmentLabel: employmentLabel(u),
       fired: isFired(u),
       upcoming:
@@ -908,7 +927,7 @@ export async function getMonthlyPayroll(
           : "Штат";
 
   const payees: Payee[] = [
-    ...allInstructors.map((u) => ({
+    ...allInstructors.filter((u) => here(u.location)).map((u) => ({
       kind: "staff" as const,
       id: u.id,
       name: u.name,
@@ -916,7 +935,7 @@ export async function getMonthlyPayroll(
       fired: isFired(u),
       suggested: suggestedFor.get(`staff-${u.id}`) ?? 0,
     })),
-    ...allSmm.map((u) => ({
+    ...allSmm.filter((u) => here(u.location)).map((u) => ({
       kind: "staff" as const,
       id: u.id,
       name: u.name,
@@ -931,7 +950,7 @@ export async function getMonthlyPayroll(
     // Начальник здесь по той же причине и остаётся без строки долга даже после
     // 04.09.2026: доля 15% за его выходы никому не выплачивается, она просто
     // остаётся в кассе — зарплату самому себе он не платит.
-    ...allMechanics.map((u) => ({
+    ...allMechanics.filter((u) => here(u.location)).map((u) => ({
       kind: "staff" as const,
       id: u.id,
       name: u.name,
@@ -939,7 +958,7 @@ export async function getMonthlyPayroll(
       fired: isFired(u),
       suggested: 0,
     })),
-    ...allAdmins.map((u) => ({
+    ...allAdmins.filter((u) => here(u.location)).map((u) => ({
       kind: "staff" as const,
       id: u.id,
       name: u.name,
@@ -948,7 +967,7 @@ export async function getMonthlyPayroll(
       suggested: 0,
     })),
     ...(agentsRes.data ?? [])
-      .filter((a) => a.active !== false)
+      .filter((a) => a.active !== false && here(VENUE_SHARE_LOCATION))
       .map((a) => ({
         kind: "agent" as const,
         id: a.id as string,
@@ -969,6 +988,7 @@ export async function getMonthlyPayroll(
   // Поэтому за прошлую неделю уволенный по-прежнему виден со своим заработком,
   // а если ему что-то не доплатили — не исчезнет никогда.
   const visibleRows = rows
+    .filter((r) => here(r.location))
     .filter(
       (r) => !(r.fired && r.accrued === 0 && r.paid === 0 && (r.left ?? 0) <= 0),
     )

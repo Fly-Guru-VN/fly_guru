@@ -18,6 +18,9 @@ import { PageHeader } from "@/components/cabinet/PageHeader";
 import { StaffAvatar } from "@/components/cabinet/StaffAvatar";
 import { Hint } from "@/components/cabinet/Hint";
 import { PayoutForm } from "./PayoutForm";
+import { getAppUser } from "@/lib/auth";
+import { viewLocation } from "@/lib/viewLocation";
+import { LOCATION_LABELS } from "@/lib/locations";
 import { HistoryRow } from "./HistoryRow";
 import { CHIP, StatLabel } from "./parts";
 
@@ -119,10 +122,20 @@ export default async function AdminPayrollPage() {
   const epochLabel = dayShort(PAYROLL_EPOCH);
 
   const supabase = await createClient();
-  const [payroll, history] = await Promise.all([
-    getMonthlyPayroll(supabase, week),
+  // Режим точки: люди этой точки и люди без точки; долг каждого одной цифрой.
+  const view = await viewLocation(await getAppUser());
+  const [payroll, allHistory] = await Promise.all([
+    getMonthlyPayroll(supabase, week, view),
     getPayoutHistory(supabase),
   ]);
+  // История — выплаты тех же людей, что видны выше (и в форме).
+  const shown = new Set([
+    ...payroll.payees.map((p) => `${p.kind}-${p.id}`),
+    ...payroll.rows.flatMap((r) => (r.payee ? [`${r.payee.kind}-${r.payee.id}`] : [])),
+  ]);
+  const history = view
+    ? allHistory.filter((p) => shown.has(`${p.kind}-${p.payeeId}`))
+    : allHistory;
 
   const staffRows = payroll.rows.filter((r) => r.kind !== "agent");
   const agentRows = payroll.rows.filter((r) => r.kind === "agent");
@@ -132,7 +145,14 @@ export default async function AdminPayrollPage() {
 
   return (
     <div>
-      <PageHeader title="Выплата зарплаты" hint="Нажмите на человека, чтобы открыть его профиль" />
+      <PageHeader
+        title="Выплата зарплаты"
+        hint={
+          view
+            ? `${LOCATION_LABELS[view]} и сотрудники без точки · нажмите на человека, чтобы открыть профиль`
+            : "Нажмите на человека, чтобы открыть его профиль"
+        }
+      />
 
       {/* 1. Итог. */}
       <section className="mt-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-primary/30 bg-surface p-4">

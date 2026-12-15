@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { monthName, vnCurrentMonth } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getFinance } from "@/lib/finance";
+import { LOCATION_LABELS } from "@/lib/locations";
 import { BookingsBadgeRefresh } from "@/components/BookingsBadgeRefresh";
 import { ToastHost } from "@/components/cabinet/Toast";
 import { viewLocation } from "@/lib/viewLocation";
@@ -35,9 +36,8 @@ export default async function AdminLayout({
   // (решение David), и карточка показывала бы вечный ноль.
   const supabase = await createClient();
   const month = vnCurrentMonth();
-  // Точка, выбранная переключателем: красный счётчик новых заявок считает
-  // только её, как и сама лента. Деньги в карточке пока по обеим точкам
-  // (разделение денег по точкам отдельным этапом).
+  // Точка, выбранная переключателем: красный счётчик новых заявок и деньги
+  // на руках считают только её (решение David 15.12: сумма именно точки).
   const location = await viewLocation(user);
   let freshQuery = supabase
     .from("bookings")
@@ -45,7 +45,7 @@ export default async function AdminLayout({
     .eq("status", "new");
   if (location) freshQuery = freshQuery.eq("location", location);
   const [money, freshRes] = await Promise.all([
-    getFinance(supabase, month).then((fin) => fin.cashLeft),
+    getFinance(supabase, month, location).then((fin) => fin.cashLeft),
     freshQuery,
   ]);
 
@@ -53,7 +53,9 @@ export default async function AdminLayout({
 
   // Без склонения месяца («в январье», «в майе» — Intl такого не умеет):
   // разделитель вместо предлога, как в остальных подписях кабинета.
-  const amountSub = `на руках · ${monthName(month.fromDay)}`;
+  const amountSub = location
+    ? `на руках · ${LOCATION_LABELS[location]} · ${monthName(month.fromDay)}`
+    : `на руках · ${monthName(month.fromDay)}`;
 
   return (
     // На ПК — app-shell: область кабинета фиксированной высоты (вьюпорт минус

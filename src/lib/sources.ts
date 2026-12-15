@@ -2,6 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import type { StatsRange } from "@/lib/stats";
 import { channelLabel, channelNaming, normChannel, LEGACY_CHANNELS } from "@/lib/channels";
 import { failIfReadError } from "@/lib/dbError";
+import { atLocation, locationOfTag, type SchoolLocation } from "@/lib/locations";
 
 // «Источники» — откуда к нам приходят люди и что из этого выходит (10.08.2026,
 // просьба СММщика: он ставит ссылки в шапку Instagram и в описания роликов на
@@ -149,7 +150,7 @@ async function loadBookings(
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("bookings")
-      .select("status, src, ref_code, client_id")
+      .select("location, status, src, ref_code, client_id")
       .gte("created_at", range.fromIso)
       .lt("created_at", range.toIso)
       .order("id")
@@ -167,11 +168,15 @@ async function loadBookings(
   return { data: rows };
 }
 
+// location — одна точка (переключатель админки), null = обе. У перехода на
+// сайт своей точки нет: её даёт метка (phuquoc-* = Фукуок, остальное Нячанг),
+// так же определяется точка заявки с сайта. Заявки и занятия — по своей точке.
 export async function getSourcesReport(
   supabase: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<SourcesReport> {
-  const [visits, bookingsRes, materialsRes, channelsRes, agentsRes, instructorsRes, clientsRes] =
+  const [allVisits, allBookingsRes, materialsRes, channelsRes, agentsRes, instructorsRes, clientsRes] =
     await Promise.all([
       loadVisits(supabase, range),
       loadBookings(supabase, range),
@@ -188,6 +193,11 @@ export async function getSourcesReport(
       // Реф-коды клиентов — членов клуба (0063).
       supabase.from("clients").select("name, ref_code").not("ref_code", "is", null),
     ]);
+  const here = (tag: string | null) => !location || locationOfTag(tag) === location;
+  const visits = allVisits.filter((v) => here(v.src));
+  const bookingsRes = {
+    data: atLocation(allBookingsRes.data as { location?: unknown }[], location),
+  };
 
   const materials = new Map(
     ((materialsRes.data ?? []) as { src: string; label: string }[]).map((m) => [
@@ -322,13 +332,16 @@ export async function getSourcesReport(
   if (clientIds.length > 0) {
     const { data, error } = await supabase
       .from("sessions")
-      .select("client_id, amount")
+      .select("location, client_id, amount")
       .in("client_id", clientIds)
       .gte("date", range.fromDay)
       .lt("date", range.toDay);
     failIfReadError(error, "не удалось прочитать выручку по источникам");
 
-    for (const s of (data ?? []) as { client_id: string | null; amount: number | null }[]) {
+    for (const s of atLocation(
+      (data ?? []) as { location?: unknown; client_id: string | null; amount: number | null }[],
+      location,
+    )) {
       if (!s.client_id) continue;
       const id = sourceByClient.get(s.client_id);
       const entry = id ? rows.get(id) : undefined;
@@ -339,6 +352,7 @@ export async function getSourcesReport(
   // 4. Метки без единого события за период — показываем нулями: пустая строка
   // «Instagram 0 переходов» это тоже ответ, причём важный.
   for (const [src, label] of materials) {
+    if (!here(src)) continue; // метка другой точки — не её ноль
     const id = `tag:${src}`;
     if (!rows.has(id)) {
       rows.set(id, {

@@ -4,6 +4,7 @@ import { channelLabel } from "@/lib/channels";
 import { vnDay } from "@/lib/dates";
 import { SUBS_CAT } from "@/lib/payments";
 import type { StatsRange } from "@/lib/stats";
+import { atLocation, rowLocation, type SchoolLocation } from "@/lib/locations";
 
 // Таблица визитов со «Статистики»: строка = одно занятие. Живёт отдельным
 // модулем, потому что тех же строк с теми же фильтрами и сортировкой просит
@@ -44,13 +45,14 @@ export interface VisitRow {
   payment: { name: string } | null;
   sale?: boolean; // строка — продажа абонемента, а не занятие
   sub_minutes?: number | null; // минут в проданном абонементе
+  location?: SchoolLocation; // точка занятия или продажи абонемента (0077)
 }
 
 // Без paid_on — набор колонок, который работал до 0042. На него откатываемся,
 // если миграцию ещё не накатили: «Статистика» тогда считает по дате занятия,
 // как раньше, вместо того чтобы падать целиком.
 const SELECT_CORE =
-  "id, date, amount, minutes_used, subscription_id, client_id, instructor_id, channel, " +
+  "id, date, location, amount, minutes_used, subscription_id, client_id, instructor_id, channel, " +
   "client:clients!client_id(name), service:services!service_id(name, category), " +
   "instructor:users!instructor_id(name), creator:users!created_by(name), " +
   "payment:payment_methods!payment_method_id(name)";
@@ -150,12 +152,13 @@ export function sortVisits(
 
 // Проданный и оплаченный абонемент в том же виде, что строка занятия.
 const SUBS_SELECT =
-  "id, client_id, total_minutes, price, sold_by, paid_at, " +
+  "id, location, client_id, total_minutes, price, sold_by, paid_at, " +
   "client:clients!client_id(name), seller:users!sold_by(name), " +
   "payment:payment_methods!payment_method_id(name)";
 
 interface SubSaleRow {
   id: string;
+  location?: SchoolLocation;
   client_id: string | null;
   total_minutes: number | null;
   price: number | null;
@@ -187,6 +190,7 @@ function saleToRow(s: SubSaleRow): VisitRow {
     payment: s.payment,
     sale: true,
     sub_minutes: s.total_minutes,
+    location: rowLocation(s),
   };
 }
 
@@ -199,9 +203,13 @@ export interface VisitsData {
 // Сессии периода + продажи абонементов + счётчик визитов клиента за всю
 // историю. Сессии — постранично (lib/sessions): .limit() молча срезал бы и
 // выручку периода, и счётчик визитов.
+//
+// location — строки одной точки (переключатель админки), null = обеих. Счётчик
+// визитов клиента остаётся по обеим точкам: клиент общий.
 export async function loadVisits(
   supabase: Supabase,
   range: StatsRange,
+  location: SchoolLocation | null = null,
 ): Promise<VisitsData> {
   const period = { fromDay: range.fromDay, toDay: range.toDay };
   const [firstTry, { rows: all }, subsRes] = await Promise.all([
@@ -215,7 +223,7 @@ export async function loadVisits(
       .lt("paid_at", range.toIso),
   ]);
 
-  const sessions = firstTry.rows;
+  const sessions = atLocation(firstTry.rows, location);
 
   const lifetime = new Map<string, number>();
   for (const r of all) {
@@ -223,7 +231,10 @@ export async function loadVisits(
     lifetime.set(r.client_id, (lifetime.get(r.client_id) ?? 0) + 1);
   }
 
-  const sales = ((subsRes.data ?? []) as unknown as SubSaleRow[]).map(saleToRow);
+  const sales = atLocation(
+    (subsRes.data ?? []) as unknown as SubSaleRow[],
+    location,
+  ).map(saleToRow);
 
   return {
     rows: [...sessions, ...sales],

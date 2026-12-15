@@ -15,6 +15,7 @@ import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import {
   atLocation,
+  rowLocation,
   VENUE_SHARE_LOCATION,
   type SchoolLocation,
 } from "@/lib/locations";
@@ -218,6 +219,7 @@ export interface ExpenseRow {
   amount: number;
   comment: string | null;
   author: string | null; // кто внёс — чтобы отличать траты инструктора от своих
+  location: SchoolLocation; // точка траты (0077): бейдж в режиме «Все»
 }
 
 export interface Finance {
@@ -499,6 +501,7 @@ export async function getFinance(
     comment: (e.comment as string | null) ?? null,
     author:
       (e.author as unknown as { name: string } | null)?.name ?? null,
+    location: rowLocation(e),
   }));
   const manualTotal = manualExpenses.reduce((s, e) => s + e.amount, 0);
 

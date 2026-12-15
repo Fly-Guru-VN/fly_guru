@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { PhuQuocBadge } from "@/components/cabinet/PhuQuocBadge";
 
 // Таблица визитов на «Статистике». Раньше она печатала все строки периода
 // подряд — за «Всё время» экран растягивался на тысячи строк, и всё, что ниже
@@ -32,6 +33,7 @@ export interface VisitCell {
   creator: string;
   visits: string;
   sale: boolean; // строка — продажа абонемента, а не занятие
+  phuQuoc: boolean; // строка Фукуока в режиме «Все» — рисуем бейдж
 }
 
 export interface VisitColumn {
@@ -123,6 +125,7 @@ export function VisitsTable({
               {r.date} · {r.service}
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {r.phuQuoc && <PhuQuocBadge />}
               {/* У списания минут с абонемента денег в этот день не было —
                   плашка оплаты там не нужна вовсе (как в карточке сессии). */}
               {r.amount !== null && (
@@ -189,7 +192,10 @@ export function VisitsTable({
                     r.client
                   )}
                 </td>
-                <td className="max-w-44 truncate px-2 py-2 lg:max-w-none lg:px-3">{r.service}</td>
+                <td className="max-w-44 truncate px-2 py-2 lg:max-w-none lg:px-3">
+                  {r.service}
+                  {r.phuQuoc && <PhuQuocBadge className="ml-1.5" />}
+                </td>
                 <td className="px-2 py-2 lg:px-3">
                   {r.amount ?? <span className="text-muted">—</span>}
                 </td>

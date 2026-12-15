@@ -158,7 +158,7 @@ export default async function AdminCalendarPage({
   // Касса дня по способам оплаты (пачка №15, п.4). Живёт в карточке дня, а не
   // в Статистике: вопрос «сколько сегодня взяли наличными» — про конкретный
   // день, а карточка дня и есть единственный экран про один день.
-  const payments = selected ? await getDayPayments(supabase, selected) : null;
+  const payments = selected ? await getDayPayments(supabase, selected, view) : null;
 
   return (
     <div>

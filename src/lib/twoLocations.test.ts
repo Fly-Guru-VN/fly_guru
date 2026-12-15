@@ -253,3 +253,96 @@ test("отчёт дня и касса дня одной точки", async () =>
   assert.equal(payPq.total, 7_000_000);
   assert.equal(payAll.total, 15_000_000);
 });
+
+// ── Экраны 5b: визиты, источники, выплаты ────────────────────────────────────
+
+test("визиты: в режиме точки только её занятия и продажи, счётчик визитов общий", async () => {
+  const { loadVisits } = await import("@/lib/visits");
+  const visitsDb = () =>
+    fakeDb({
+      sessions: [
+        { id: "s1", date: DAY, location: "nhatrang", amount: 2_000_000, client_id: "k" },
+        { id: "s2", date: DAY, location: "phuquoc", amount: 1_000_000, client_id: "k" },
+      ],
+      subscriptions: [
+        { id: "p1", location: "phuquoc", client_id: "k", price: 6_000_000, paid_at: `${DAY}T04:00:00Z` },
+      ],
+    });
+  const all = await loadVisits(visitsDb(), range);
+  const pq = await loadVisits(visitsDb(), range, "phuquoc");
+  const nt = await loadVisits(visitsDb(), range, "nhatrang");
+  assert.deepEqual(all.rows.map((r) => r.id).sort(), ["p1", "s1", "s2"]);
+  assert.deepEqual(pq.rows.map((r) => r.id).sort(), ["p1", "s2"]);
+  assert.deepEqual(nt.rows.map((r) => r.id), ["s1"]);
+  // Продажа помнит свою точку — по ней ставится бейдж и колонка выгрузки.
+  assert.equal(pq.rows.find((r) => r.id === "p1")?.location, "phuquoc");
+  // Клиент общий: визитов у него 2 в любом режиме.
+  assert.equal(nt.visitsOf(nt.rows[0]), 2);
+});
+
+test("источники: переход по метке phuquoc-* — Фукуок, заявки и деньги по своей точке", async () => {
+  const { getSourcesReport } = await import("@/lib/sources");
+  const srcDb = () =>
+    fakeDb({
+      ref_visits: [
+        { code: null, src: "phuquoc-beach" },
+        { code: null, src: "phuquoc-beach" },
+        { code: null, src: "gads" },
+      ],
+      bookings: [
+        { location: "phuquoc", status: "done", src: "phuquoc-beach", ref_code: null, client_id: "k1" },
+        { location: "nhatrang", status: "new", src: "gads", ref_code: null, client_id: "k2" },
+      ],
+      materials: [
+        { src: "phuquoc-beach", label: "Пляж Фукуок" },
+        { src: "gads", label: "Реклама гугл" },
+      ],
+      sessions: [
+        { location: "phuquoc", client_id: "k1", amount: 1_000_000 },
+        { location: "nhatrang", client_id: "k2", amount: 2_000_000 },
+      ],
+    });
+  const all = await getSourcesReport(srcDb(), range);
+  const pq = await getSourcesReport(srcDb(), range, "phuquoc");
+  const nt = await getSourcesReport(srcDb(), range, "nhatrang");
+  assert.deepEqual(all.totals, { hits: 3, bookings: 2, done: 1, revenue: 3_000_000 });
+  assert.deepEqual(pq.totals, { hits: 2, bookings: 1, done: 1, revenue: 1_000_000 });
+  assert.deepEqual(nt.totals, { hits: 1, bookings: 1, done: 0, revenue: 2_000_000 });
+  // Метка чужой точки не висит нулевой строкой.
+  assert.deepEqual(pq.rows.map((r) => r.key), ["phuquoc-beach"]);
+  assert.deepEqual(nt.rows.map((r) => r.key), ["gads"]);
+});
+
+test("выплаты: в режиме точки люди точки и без точки, долг каждого тот же", async () => {
+  const { getMonthlyPayroll } = await import("@/lib/payroll");
+  const payDb = () => {
+    const base = db() as unknown as { from: (t: string) => unknown };
+    const extra = fakeDb({
+      agents: [{ id: "ag", active: true, user: { name: "ag", photo_url: null } }],
+      agent_payouts: [{ id: "ap", agent_id: "ag", amount: 100_000, paid_on: DAY, comment: null }],
+    }) as unknown as { from: (t: string) => unknown };
+    return {
+      from: (t: string) => (t === "agents" || t === "agent_payouts" ? extra.from(t) : base.from(t)),
+    } as never;
+  };
+  const all = await getMonthlyPayroll(payDb(), range);
+  const pq = await getMonthlyPayroll(payDb(), range, "phuquoc");
+  const nt = await getMonthlyPayroll(payDb(), range, "nhatrang");
+  const keys = (p: typeof all) => p.rows.map((r) => r.key).sort();
+  const payees = (p: typeof all) => p.payees.map((x) => x.id).sort();
+
+  assert.ok(keys(all).includes("staff-a") && keys(all).includes("staff-c"));
+  assert.ok(!keys(pq).includes("staff-a") && !keys(pq).includes("staff-b"));
+  assert.ok(keys(pq).includes("staff-c"));
+  assert.ok(!keys(nt).includes("staff-c"));
+  // Агент — нячангский: на Фукуоке его нет ни в списке, ни в форме.
+  assert.ok(!payees(pq).includes("ag") && payees(nt).includes("ag"));
+  // Без точки (СММ, начальник) — в форме у обеих точек.
+  for (const p of [pq, nt]) {
+    assert.ok(payees(p).includes("s") && payees(p).includes("boss"));
+  }
+  // Долг человека от режима не зависит.
+  const leftOf = (p: typeof all, key: string) => p.rows.find((r) => r.key === key)?.left;
+  assert.equal(leftOf(pq, "staff-c"), leftOf(all, "staff-c"));
+  assert.equal(leftOf(nt, "staff-a"), leftOf(all, "staff-a"));
+});
