@@ -6,6 +6,7 @@ import {
   employedSpan,
   loadDayShareBosses,
   loadShiftCrew,
+  offCrmChecker,
   sickChecker,
   type StaffMember,
 } from "@/lib/staff";
@@ -427,11 +428,19 @@ export async function getFinance(
   // инструкторов нужен ей фильтром, поэтому запрос ждёт staff.
   const [shiftPay, subsShares, instructorPaidOut, sessionShare, tourPay] =
     await Promise.all([
-      getShiftPay(supabase, range, crewIds, location),
+      getShiftPay(supabase, range, crewIds, location, offCrmChecker(staff)),
       getSubsShares(supabase, range, staff, location),
       loadPaidOut(supabase, range, crewIds, location),
-      getSessionShare(supabase, range, crewIds, bossIds, sickChecker(staff), location),
-      getTourPay(supabase, range, crewIds, location),
+      getSessionShare(
+        supabase,
+        range,
+        crewIds,
+        bossIds,
+        sickChecker(staff),
+        location,
+        offCrmChecker(staff),
+      ),
+      getTourPay(supabase, range, crewIds, location, offCrmChecker(staff)),
     ]);
 
   const sessionsRevenue = moneySessions.rows.reduce(

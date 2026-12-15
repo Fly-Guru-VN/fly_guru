@@ -1,3 +1,4 @@
+import { vnToday } from "@/lib/dates";
 import type { createClient } from "@/lib/supabase/server";
 import {
   SESSION_RATE,
@@ -18,6 +19,8 @@ import {
   inShiftCrew,
   loadDayShareBosses,
   loadShiftCrew,
+  crmPayOn,
+  offCrmChecker,
   sickChecker,
   type StaffMember,
 } from "@/lib/staff";
@@ -151,6 +154,9 @@ export async function loadPayInputs(
   // абонементов его не касается — поэтому в getShiftPay и getSubsShares его
   // списка нет (решение David от 04.09.2026).
   const bossIds = bosses.map((m) => m.id);
+  // ЗП вне CRM (0079): эти люди в штате, но их выходы, туры и доли не
+  // начисляются (lib/staff → crmPayOn).
+  const offCrm = offCrmChecker(staff);
 
   // Выходы и дележ 15% — через payClient: обе величины считаются по ВСЕМ
   // сменам и сессиям дня, а не только по своим (см. lib/salary).
@@ -158,9 +164,9 @@ export async function loadPayInputs(
   // а этого здесь и хватит, но клиент держим один на всю ЗП.
   const [subsShares, shiftPay, sessionShare, tourPay] = await Promise.all([
     getSubsShares(supabase, range, staff),
-    getShiftPay(payClient, range, crewIds),
-    getSessionShare(payClient, range, crewIds, bossIds, sickChecker(staff)),
-    getTourPay(payClient, range, crewIds),
+    getShiftPay(payClient, range, crewIds, null, offCrm),
+    getSessionShare(payClient, range, crewIds, bossIds, sickChecker(staff), null, offCrm),
+    getTourPay(payClient, range, crewIds, null, offCrm),
   ]);
 
   return { staff, bosses, subsShares, shiftPay, sessionShare, tourPay };
@@ -366,9 +372,11 @@ export async function getInstructorStats(
     // «Котёл делится на N» — справка в кабинете. Считаем только действующих
     // инструкторов: СММщик берёт долю лишь за дни своих смен, ставить его в
     // знаменатель каждый день значило бы занижать чужую долю на экране.
+    // ЗП вне CRM (0079) в знаменатель не идёт: долю котла он не получает.
     instructorsCount: activeStaff(staff).filter(
       (m) =>
         m.role === "instructor" &&
+        crmPayOn(m, vnToday()) &&
         (!myLocation || (m.location ?? "nhatrang") === myLocation),
     ).length,
     sharedSubsCount: isCrew ? (subsShares.sharedCount.get(instructorId) ?? 0) : 0,

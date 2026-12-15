@@ -4,7 +4,14 @@ import { vnDay, vnShiftDays, vnToday } from "@/lib/dates";
 import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import { closeStatus, openStatus } from "@/lib/shiftRules";
-import { onSickLeave, staffOn, subsShareOn, type StaffMember } from "@/lib/staff";
+import {
+  crmPayOn,
+  locationOn,
+  onSickLeave,
+  staffOn,
+  subsShareOn,
+  type StaffMember,
+} from "@/lib/staff";
 import { isTour, tourPayFor } from "@/lib/tours";
 import { atLocation, rowLocation, type SchoolLocation } from "@/lib/locations";
 
@@ -57,8 +64,39 @@ import { atLocation, rowLocation, type SchoolLocation } from "@/lib/locations";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-export const SESSION_RATE = 0.15; // доля инструкторов с чеков занятий
-export const SUBS_RATE = 0.15; // доля с абонемента — в общий котёл инструкторов
+export const SESSION_RATE = 0.15; // доля инструкторов с чеков занятий (Нячанг)
+export const SUBS_RATE = 0.15; // доля с абонемента — в общий котёл инструкторов (Нячанг)
+
+// Доля сменщиков по точкам (решение David от 15.12.2026). На Фукуоке 10% и с
+// занятий дня, и с абонементов: там старший партнёр владельца, его ЗП вне CRM,
+// а обычный инструктор получает 10% со ВСЕХ чеков дня точки, кто бы их ни
+// записал. «Пока 10%, потом можем поменять» — поэтому ступени по дате, как у
+// ставки за выход: новая ставка не пересчитает прошлые недели.
+// Ступени по возрастанию даты; первая действует с начала времён.
+export const CREW_RATE_STEPS: Record<
+  SchoolLocation,
+  readonly { from: string; session: number; subs: number }[]
+> = {
+  nhatrang: [{ from: "0000-01-01", session: SESSION_RATE, subs: SUBS_RATE }],
+  phuquoc: [{ from: "0000-01-01", session: 0.1, subs: 0.1 }],
+};
+
+function crewRateOn(location: SchoolLocation, day: string) {
+  const steps = CREW_RATE_STEPS[location];
+  let rate = steps[0];
+  for (const step of steps) if (day >= step.from) rate = step;
+  return rate;
+}
+
+// Доля сменщиков с чеков занятий в этот день точки.
+export function sessionRateOn(location: SchoolLocation, day: string): number {
+  return crewRateOn(location, day).session;
+}
+
+// Доля с абонемента в котёл точки в день его оплаты.
+export function subsRateOn(location: SchoolLocation, day: string): number {
+  return crewRateOn(location, day).subs;
+}
 
 // ₫ за выход, отработанный по регламенту. Ставка менялась, поэтому это ступени
 // по дате, а не одно число (как у СММщика, см. SMM_WEEK_PAY_STEPS ниже).
@@ -179,6 +217,7 @@ export async function getShiftPay(
   range: StatsRange,
   crewIds: string[],
   location: SchoolLocation | null = null,
+  offCrm: (id: string, day: string) => boolean = () => false,
 ): Promise<Map<string, ShiftPayInfo>> {
   const shifts = await loadShifts(client, range, location);
   const allowed = new Set(crewIds);
@@ -206,6 +245,8 @@ export async function getShiftPay(
     // Смена босса или механика — не оплачиваемый выход: первым школа за смену
     // не платит вовсе, у второго фикс за месяц (см. staff → SHIFT_CREW_ROLES).
     if (!allowed.has(s.instructor_id)) continue;
+    // ЗП вне CRM (0079): выход не начисляется вовсе, даже как «не зачтён».
+    if (offCrm(s.instructor_id, s.date)) continue;
     // Смена, которая ещё не отработана (сегодняшняя незакрытая или из будущего
     // графика), — это не «срезанный регламентом выход», а просто не наступивший
     // день. Раньше такие строки шли в unpaidCount, и 8 августа расчёт месяца
@@ -352,6 +393,7 @@ export async function getSessionShare(
   bossIds: string[] = [],
   isSick: (id: string, day: string) => boolean = () => false,
   location: SchoolLocation | null = null,
+  offCrm: (id: string, day: string) => boolean = () => false,
 ): Promise<Map<string, SessionShare>> {
   const [sessionsRes, shifts] = await Promise.all([
     client
@@ -405,6 +447,8 @@ export async function getSessionShare(
     const key = dayAt(s.date, rowLocation(s));
     if (!worksThatDay(s.instructor_id, key)) continue;
     if (!s.opened_at && isSick(s.instructor_id, s.date)) continue;
+    // ЗП вне CRM (0079): его чеки в базе дня, но делит её не он.
+    if (offCrm(s.instructor_id, s.date)) continue;
     const target = s.opened_at ? dayOpened : dayPlanned;
     const set = target.get(key) ?? new Set<string>();
     set.add(s.instructor_id);
@@ -438,8 +482,9 @@ export async function getSessionShare(
   };
   for (const [key, base] of dayBase) {
     const date = key.slice(0, key.indexOf("|"));
+    const rate = sessionRateOn(key.slice(key.indexOf("|") + 1) as SchoolLocation, date);
     const crew = dayCrew(dayOpened.get(key), dayPlanned.get(key));
-    const pay = base * SESSION_RATE;
+    const pay = base * rate;
     if (crew) {
       const each = pay / crew.size;
       for (const id of crew) {
@@ -451,10 +496,12 @@ export async function getSessionShare(
       }
     } else {
       for (const [id, net] of dayOwn.get(key) ?? []) {
+        // Смен нет, 15% со своих чеков: у человека вне CRM они остаются школе.
+        if (offCrm(id, date)) continue;
         const entry = share(id);
-        entry.amount += net * SESSION_RATE;
+        entry.amount += net * rate;
         entry.ownDays += 1;
-        entry.byDay.set(date, (entry.byDay.get(date) ?? 0) + net * SESSION_RATE);
+        entry.byDay.set(date, (entry.byDay.get(date) ?? 0) + net * rate);
         noteDay(entry, date, net, 1);
       }
     }
@@ -479,6 +526,7 @@ export async function getTourPay(
   range: StatsRange,
   crewIds: string[],
   location: SchoolLocation | null = null,
+  offCrm: (id: string, day: string) => boolean = () => false,
 ): Promise<Map<string, TourPayInfo>> {
   const { data, error } = await client
     .from("sessions")
@@ -495,6 +543,7 @@ export async function getTourPay(
   )) {
     const id = s.instructor_id;
     if (!id || !allowed.has(id) || !isTour(s.service?.category)) continue;
+    if (offCrm(id, s.date)) continue; // ЗП вне CRM (0079)
     const pay = tourPayFor(s.service?.code);
     const entry = result.get(id) ?? { amount: 0, count: 0, byDay: new Map() };
     entry.amount += pay;
@@ -819,24 +868,29 @@ export async function getSubsShares(
     if (fromCrew && !raw.extension) soldCount.set(seller, (soldCount.get(seller) ?? 0) + 1);
     // С абонемента агента 15% берутся с цены минус его вычет (0072) — та же
     // база, что у Marina и CRM (lib/finance → netSubsBase).
-    const cut =
-      Math.max(0, Number(raw.price ?? 0) - Number(raw.agent_base_cut ?? 0)) * SUBS_RATE;
-    if (cut <= 0) continue;
-
     // День оплаты по вьетнамскому времени: paid_at — timestamptz, а «в штате
     // 5-го» считается по местному календарю, а не по UTC.
     const day = vnDay(raw.paid_at);
     const where = rowLocation(raw);
+    const cut =
+      Math.max(0, Number(raw.price ?? 0) - Number(raw.agent_base_cut ?? 0)) *
+      subsRateOn(where, day);
+    if (cut <= 0) continue;
+
     const opened = openedByDay.get(dayAt(day, where));
     // Больной в этот день доли не получает: абонемент делят остальные
     // (решение David от 13.10.2026, 0069). Так же — тот, кто работает без доли
     // с абонементов (0070, с 20.10.2026 Руслан): ему только свои выходы.
+    // Точка инструктора — та, где он числился В ДЕНЬ оплаты (0079): перевод
+    // с 16-го не двигает котёл за дни до 16-го. ЗП вне CRM — без доли, и
+    // котёл точки делят остальные (на Фукуоке с одним старшим он уходит школе).
     const crew = staffOn(staff, day).filter(
       (m) =>
         !onSickLeave(m, day) &&
         subsShareOn(m, day) &&
+        crmPayOn(m, day) &&
         (m.role === "instructor"
-          ? (m.location ?? "nhatrang") === where
+          ? (locationOn(m, day) ?? "nhatrang") === where
           : Boolean(opened?.has(m.id))),
     );
     if (crew.length === 0) {
@@ -845,7 +899,8 @@ export async function getSubsShares(
       // растворяются, а остаются продавцу. А вот продажу босса в такой день
       // просто не делим: отдать её ему же значит записать боссу долю котла.
       // Продавцу без доли с абонементов (0070) её тоже не отдаём.
-      if (fromCrew && subsShareOn(byId.get(seller)!, day)) {
+      const sellerMember = byId.get(seller);
+      if (sellerMember && subsShareOn(sellerMember, day) && crmPayOn(sellerMember, day)) {
         addPool(where, cut);
         add(seller, cut, day);
       }

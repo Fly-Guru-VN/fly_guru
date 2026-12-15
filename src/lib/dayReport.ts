@@ -1,7 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { vnPeriod } from "@/lib/dates";
 import { MARINA_RATE, netSessionsBase, netSubsBase } from "@/lib/finance";
-import { loadDayShareBosses, loadShiftCrew, sickChecker } from "@/lib/staff";
+import { loadDayShareBosses, loadShiftCrew, offCrmChecker, sickChecker } from "@/lib/staff";
 import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import { isTour } from "@/lib/tours";
@@ -90,6 +90,8 @@ export interface DayCrewMember {
   salary: number;
   /** Смена ещё не закрыта — выход в его сумму пока не вошёл. */
   shiftOpen: boolean;
+  /** ЗП вне CRM (0079): в составе стоит, но денег за день ему не считаем. */
+  offCrm: boolean;
 }
 
 // Что с МОЕЙ сменой прямо сейчас. Это не то же самое, что статус выхода в
@@ -200,6 +202,8 @@ export async function getDayReport(
     loadDayShareBosses(admin),
   ]);
   const crewIds = staff.map((m) => m.id);
+  // ЗП вне CRM (0079): в составе дня он есть, но ЗП у него ноль.
+  const offCrm = offCrmChecker(staff);
   // Начальник в полевом составе не числится, но за день своего выхода делит
   // 15% наравне со сменщиками (решение David от 04.09.2026). В отчёте он
   // поэтому должен стоять в составе дня — иначе цифры «ЗП за день» и остаток
@@ -276,10 +280,10 @@ export async function getDayReport(
   // Заодно цифра дня сходится с «Статистикой» и «Расчётом месяца» — они берут
   // ту же функцию.
   const [shiftPay, sessionShare, subsShares, tourPay] = await Promise.all([
-    getShiftPay(admin, range, crewIds, location),
-    getSessionShare(admin, range, crewIds, bossIds, sickChecker(staff), location),
+    getShiftPay(admin, range, crewIds, location, offCrm),
+    getSessionShare(admin, range, crewIds, bossIds, sickChecker(staff), location, offCrm),
     getSubsShares(admin, range, staff, location),
-    getTourPay(admin, range, crewIds, location),
+    getTourPay(admin, range, crewIds, location, offCrm),
   ]);
 
   const crewSet = new Set([...crewIds, ...bossIds]);
@@ -306,6 +310,7 @@ export async function getDayReport(
           (subsShares.shares.get(s.instructor_id) ?? 0) +
           (tourPay.get(s.instructor_id)?.amount ?? 0),
       shiftOpen: !s.closed_at,
+      offCrm: offCrm(s.instructor_id, date),
     }))
     .sort((a, b) => b.salary - a.salary);
 

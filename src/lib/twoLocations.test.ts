@@ -139,30 +139,31 @@ const crewIds = crew.map((m) => m.id);
 
 test("15% дня делятся внутри точки: Фукуок не получает с чеков Нячанга", async () => {
   const all = await getSessionShare(db(), range, crewIds);
-  // Нячанг: 2 млн × 15% = 300 000 на a и b. Фукуок: 1 млн × 15% = 150 000 на c и s.
+  // Нячанг: 2 млн × 15% = 300 000 на a и b. Фукуок: 1 млн × 10% = 100 000 на
+  // c и s (на Фукуоке ставка 10%, решение David от 15.12.2026).
   assert.equal(all.get("a")?.amount, 150_000);
   assert.equal(all.get("b")?.amount, 150_000);
-  assert.equal(all.get("c")?.amount, 75_000);
-  assert.equal(all.get("s")?.amount, 75_000);
+  assert.equal(all.get("c")?.amount, 50_000);
+  assert.equal(all.get("s")?.amount, 50_000);
 
   const pq = await getSessionShare(db(), range, crewIds, [], () => false, "phuquoc");
   assert.equal(pq.get("a"), undefined);
-  assert.equal(pq.get("c")?.amount, 75_000);
+  assert.equal(pq.get("c")?.amount, 50_000);
   assert.equal(pq.get("c")?.dayInfo.get(DAY)?.crew, 2);
 });
 
 test("котёл абонементов делится в точке продажи", async () => {
   const all = await getSubsShares(db(), range, crew);
-  // 15% с каждого абонемента = 900 000. Нячанг: a и b. Фукуок: c и СММщик,
-  // открывший смену на Фукуоке.
-  assert.equal(all.pool, 1_800_000);
+  // Нячанг: 15% с абонемента = 900 000 на a и b. Фукуок: 10% = 600 000 на c и
+  // СММщика, открывшего смену на Фукуоке.
+  assert.equal(all.pool, 1_500_000);
   assert.equal(all.shares.get("a"), 450_000);
   assert.equal(all.shares.get("b"), 450_000);
-  assert.equal(all.shares.get("c"), 450_000);
-  assert.equal(all.shares.get("s"), 450_000);
+  assert.equal(all.shares.get("c"), 300_000);
+  assert.equal(all.shares.get("s"), 300_000);
   // Справка «котёл X» в кабинете берёт котёл своей точки.
   assert.equal(all.poolByLocation.get("nhatrang"), 900_000);
-  assert.equal(all.poolByLocation.get("phuquoc"), 900_000);
+  assert.equal(all.poolByLocation.get("phuquoc"), 600_000);
 
   const nt = await getSubsShares(db(), range, crew, "nhatrang");
   assert.equal(nt.pool, 900_000);
@@ -244,8 +245,8 @@ test("отчёт дня и касса дня одной точки", async () =>
   assert.equal(pq.revenue, 7_000_000);
   assert.equal(pq.marina, 0);
   assert.deepEqual(pq.crew.map((m) => m.id).sort(), ["c", "s"]);
-  // c: 75 000 (15% дня) + 300 000 (выход) + 450 000 (котёл).
-  assert.equal(pq.mySalary, 825_000);
+  // c: 50 000 (10% дня) + 300 000 (выход) + 300 000 (котёл 10%).
+  assert.equal(pq.mySalary, 650_000);
   // Карточка отчёта по этой точке прячет строку «Марине».
   assert.equal(pq.location, "phuquoc");
 

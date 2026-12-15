@@ -50,6 +50,18 @@ export interface StaffMember {
   // Точка сотрудника (0077). Нет поля или null = без точки (СММ, «обе
   // точки»). Нужна котлу абонементов: он делится по точке продажи.
   location?: SchoolLocation | null;
+  // История точки (0079): с какого дня человек числился где. Нет поля или
+  // пусто = всегда в location. По возрастанию from.
+  locationHistory?: LocationSpan[];
+  // С этого дня (включительно) ЗП не считается в CRM (0079): у человека своя
+  // схема с владельцем. Нет поля или null = обычная ЗП.
+  noCrmPayFrom?: string | null;
+}
+
+// Точка сотрудника с дня from (включительно); location null = обе точки.
+export interface LocationSpan {
+  from: string;
+  location: SchoolLocation | null;
 }
 
 // Период больничного, обе границы включительно; to = null — болеет сейчас.
@@ -108,6 +120,42 @@ export function subsShareOn(
   day: string,
 ): boolean {
   return !m.noSubsShareFrom || day < m.noSubsShareFrom;
+}
+
+// Считается ли ЗП человека в CRM в этот день (0079, решение David от
+// 15.12.2026). Вне CRM: его выходы, туры и котёл абонементов не начисляются,
+// и 15% дня он не делит. Его чеки при этом остаются в базе дня: ту же базу
+// делит обычный инструктор (lib/salary → getSessionShare).
+export function crmPayOn(
+  m: Pick<StaffMember, "noCrmPayFrom">,
+  day: string,
+): boolean {
+  return !m.noCrmPayFrom || day < m.noCrmPayFrom;
+}
+
+// Проверка «ЗП вне CRM в этот день» по id, как sickChecker.
+export function offCrmChecker(
+  staff: StaffMember[],
+): (id: string, day: string) => boolean {
+  const byId = new Map(staff.map((m) => [m.id, m]));
+  return (id, day) => {
+    const m = byId.get(id);
+    return m ? !crmPayOn(m, day) : false;
+  };
+}
+
+// Где человек числился в этот день (0079): последняя запись истории с from <=
+// day. Перевод «с 16 ноября на Фукуок» не трогает дни до 16-го. Без истории
+// (или день раньше первой записи) — текущая точка.
+export function locationOn(
+  m: Pick<StaffMember, "location" | "locationHistory">,
+  day: string,
+): SchoolLocation | null {
+  let found: SchoolLocation | null | undefined;
+  for (const span of m.locationHistory ?? []) {
+    if (span.from <= day) found = span.location;
+  }
+  return found === undefined ? (m.location ?? null) : found;
 }
 
 export function onSickLeave(m: Pick<StaffMember, "sickLeaves">, day: string): boolean {
@@ -188,7 +236,7 @@ export interface Employee extends StaffMember {
 export async function loadEmployees(client: Supabase): Promise<Employee[]> {
   const { data, error } = await client
     .from("users")
-    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, auth_id, phone, email, location, ${SICK_LEAVES_EMBED}`)
+    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, no_crm_pay_from, auth_id, phone, email, location, ${SICK_LEAVES_EMBED}, ${LOCATIONS_EMBED}`)
     .in("role", EMPLOYMENT_ROLES)
     .order("name");
   failIfReadError(error, "не удалось прочитать штат");
@@ -240,7 +288,7 @@ async function loadByRole(
   const roles = Array.isArray(role) ? role : [role];
   const { data, error } = await client
     .from("users")
-    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, photo_url, location, ${SICK_LEAVES_EMBED}`)
+    .select(`id, name, role, senior, hired_at, left_at, no_subs_share_from, no_crm_pay_from, photo_url, location, ${SICK_LEAVES_EMBED}, ${LOCATIONS_EMBED}`)
     .in("role", roles)
     .order("name");
 
@@ -255,6 +303,9 @@ async function loadByRole(
 // Больничные приезжают вместе со штатом одним запросом: их читают те же
 // расчёты, что и даты приёма-увольнения.
 const SICK_LEAVES_EMBED = "sick_leaves(id, starts_on, ends_on)";
+// История точек (0079): котёл абонементов делится по точке на день оплаты.
+// Имя связи явное: у staff_locations две ссылки на users (user_id, created_by).
+const LOCATIONS_EMBED = "staff_locations!staff_locations_user_id_fkey(location, from_day)";
 
 function toMember(r: Record<string, unknown>): StaffMember {
   const leaves = (r.sick_leaves ?? []) as {
@@ -272,6 +323,13 @@ function toMember(r: Record<string, unknown>): StaffMember {
     noSubsShareFrom: (r.no_subs_share_from as string | null) ?? null,
     photoUrl: (r.photo_url as string | null | undefined) ?? null,
     location: isSchoolLocation(r.location) ? r.location : null,
+    noCrmPayFrom: (r.no_crm_pay_from as string | null | undefined) ?? null,
+    locationHistory: ((r.staff_locations ?? []) as { location: unknown; from_day: string }[])
+      .map((l) => ({
+        from: l.from_day,
+        location: isSchoolLocation(l.location) ? l.location : null,
+      }))
+      .sort((a, b) => (a.from < b.from ? -1 : 1)),
     sickLeaves: leaves
       .map((l) => ({ id: l.id, from: l.starts_on, to: l.ends_on }))
       .sort((a, b) => (a.from < b.from ? -1 : 1)),

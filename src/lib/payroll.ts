@@ -23,6 +23,7 @@ import {
   type WeeklyFixedPay,
 } from "@/lib/salary";
 import {
+  crmPayOn,
   employedDuring,
   employmentLabel,
   isFired,
@@ -942,7 +943,7 @@ export async function getMonthlyPayroll(
           : "Штат";
 
   const payees: Payee[] = [
-    ...allInstructors.filter((u) => here(u.location)).map((u) => ({
+    ...allInstructors.filter((u) => here(u.location) && crmPayOn(u, today)).map((u) => ({
       kind: "staff" as const,
       id: u.id,
       name: u.name,
@@ -1002,10 +1003,22 @@ export async function getMonthlyPayroll(
   //   • и школа ему больше ничего не должна.
   // Поэтому за прошлую неделю уволенный по-прежнему виден со своим заработком,
   // а если ему что-то не доплатили — не исчезнет никогда.
+  // ЗП вне CRM (0079, Алексей на Фукуоке): у него своя схема с владельцем.
+  // Строки нет, пока ему ничего не начислено и не выдано через CRM; если
+  // признак поставили человеку с историей, прошлые деньги остаются видны.
+  const offCrmToday = new Set(
+    allInstructors.filter((u) => !crmPayOn(u, today)).map((u) => u.id),
+  );
   const visibleRows = rows
     .filter((r) => here(r.location))
     .filter(
-      (r) => !(r.fired && r.accrued === 0 && r.paid === 0 && (r.left ?? 0) <= 0),
+      (r) =>
+        !(
+          (r.fired || (r.payee && offCrmToday.has(r.payee.id))) &&
+          r.accrued === 0 &&
+          r.paid === 0 &&
+          (r.left ?? 0) <= 0
+        ),
     )
     // Уволенные — в самом низу, чтобы не маячили среди работающих (просьба
     // David от 17.10.2026). Внутри каждой группы сначала те, кому ещё не
