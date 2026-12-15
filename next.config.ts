@@ -111,6 +111,12 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Бланки сертификатов и шрифт читаются с диска во время запроса
+  // (lib/certificatePdf), сборщик сам такие файлы не находит. Без этой строки
+  // на Vercel скачивание PDF упало бы с «файл не найден».
+  outputFileTracingIncludes: {
+    "/api/admin/certificates/*/pdf": ["./src/assets/certificates/**/*"],
+  },
   experimental: {
     // Загрузка аватарки в настройках кабинета идёт через server action;
     // дефолтный лимит тела (1 МБ) для фото с телефона мал.

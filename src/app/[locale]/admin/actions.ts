@@ -2987,15 +2987,18 @@ export async function createCertificateAction(
 ): Promise<ActionState> {
   const author = await requireAdmin();
 
+  // client_name и phone это покупатель, recipient_name тот, кому дарят (0080):
+  // его имя печатается в рамке «Кому». Не знают заранее, остаётся пустым.
   const clientName = String(formData.get("clientName") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim();
+  const recipientName = String(formData.get("recipientName") ?? "").trim().slice(0, 120);
   const serviceId = String(formData.get("serviceId") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   // Номер можно вписать свой (его уже напечатали на бланке) или оставить поле
   // пустым — тогда придумываем сами.
   const code = normalizeCertificateCode(formData.get("code")) || randomCertificateCode();
 
-  if (!clientName) return { error: "Укажите, на чьё имя сертификат." };
+  if (!clientName) return { error: "Укажите покупателя." };
   if (!isValidPhone(phone)) return { error: PHONE_ERROR };
   if (!serviceId) return { error: "Выберите услугу." };
 
@@ -3004,6 +3007,7 @@ export async function createCertificateAction(
     code,
     client_name: clientName,
     phone: phoneDigits(phone) || phone,
+    recipient_name: recipientName || null,
     service_id: serviceId,
     created_by: author.id,
     note: note || null,

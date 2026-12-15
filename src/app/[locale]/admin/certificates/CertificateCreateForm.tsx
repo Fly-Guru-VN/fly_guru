@@ -23,14 +23,27 @@ export function CertificateCreateForm({ services }: { services: ServiceOption[] 
     <form action={formAction} className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs text-muted">
-          На чьё имя *
+          Покупатель *
           <input type="text" name="clientName" required className={`mt-1 ${inputClass}`} />
         </label>
         <label className="text-xs text-muted">
-          Телефон *
+          Телефон покупателя *
           <input type="tel" name="phone" required className={`mt-1 ${inputClass}`} />
         </label>
       </div>
+
+      {/* Покупатель и получатель часто разные люди: имя получателя идёт в
+          рамку «Кому» на печатном бланке. Пусто → рамка пустая, впишут рукой. */}
+      <label className="block text-xs text-muted">
+        Кому (имя на сертификате)
+        <input
+          type="text"
+          name="recipientName"
+          maxLength={120}
+          placeholder="необязательно, можно вписать от руки"
+          className={`mt-1 ${inputClass}`}
+        />
+      </label>
 
       {/* Услуга у сертификата одна и менять её потом нельзя: номер выписан
           именно на неё, и подставится в заявку тоже она. */}
