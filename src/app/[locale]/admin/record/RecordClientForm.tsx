@@ -11,6 +11,7 @@ import { Spinner } from "@/components/Spinner";
 import { TourFields } from "@/components/cabinet/TourFields";
 import { isTour, tourTotal } from "@/lib/tours";
 import { LocationField } from "@/components/cabinet/LocationField";
+import { DroneField } from "@/components/cabinet/DroneField";
 import type { LocationFieldValue, SchoolLocation } from "@/lib/locations";
 
 // Админская «Запись клиента». Отдельная форма (а не форма сессий), потому что
@@ -200,6 +201,14 @@ export function RecordClientForm({
         selectedId={prefill?.paymentMethodId}
         selectedName={prefill?.paymentMethodName}
         className={`mt-1 ${inputClass}`}
+        variant="compact"
+      />
+
+      {/* Съёмка с дрона (0082): только Фукуок, сумму ставит сервер. */}
+      <DroneField
+        methods={paymentMethods}
+        location={location.staffLocation ?? location.fixed ?? undefined}
+        date={today}
         variant="compact"
       />
 

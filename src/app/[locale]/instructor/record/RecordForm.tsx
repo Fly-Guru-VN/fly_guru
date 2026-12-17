@@ -12,6 +12,7 @@ import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { recordDateBounds } from "@/lib/recordDate";
 import { Spinner } from "@/components/Spinner";
 import { LocationField } from "@/components/cabinet/LocationField";
+import { DroneField } from "@/components/cabinet/DroneField";
 import type { LocationFieldValue, SchoolLocation } from "@/lib/locations";
 import { TourFields } from "@/components/cabinet/TourFields";
 import { isTour } from "@/lib/tours";
@@ -243,6 +244,17 @@ export function RecordForm({
           selectedId={prefill?.paymentMethodId}
           selectedName={prefill?.paymentMethodName}
           className={inputClass}
+        />
+      )}
+
+      {/* Съёмка с дрона (0082): только Фукуок, сумму ставит сервер. У
+          бонусных минут, как у списания с абонемента, отмечают потом в
+          «Сессиях»: запись идёт функцией базы. */}
+      {!isBonus && (
+        <DroneField
+          methods={paymentMethods}
+          location={location.staffLocation ?? location.fixed ?? undefined}
+          date={today}
         />
       )}
 

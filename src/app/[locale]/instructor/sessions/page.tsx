@@ -9,6 +9,9 @@ import { getActiveDict } from "@/lib/dictionaries";
 import { SaveForm } from "@/app/[locale]/admin/SaveForm";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { EnteredBadge } from "@/components/cabinet/EnteredBadge";
+import { DroneBadge } from "@/components/cabinet/DroneBadge";
+import { DroneField } from "@/components/cabinet/DroneField";
+import type { SchoolLocation } from "@/lib/locations";
 import { updateMySessionAction } from "../actions";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { PageHeader } from "@/components/cabinet/PageHeader";
@@ -41,6 +44,10 @@ interface SessionRow {
   services: { name: string; category: string | null } | null;
   instructor: { name: string } | null;
   payment: { name: string } | null;
+  location: SchoolLocation;
+  drone_fee: number | null; // комиссия дронщика (0082)
+  drone_payment_method_id: string | null;
+  drone_method: { name: string } | null;
 }
 
 const inputClass =
@@ -111,6 +118,7 @@ function SessionCard({
               <span aria-hidden>👤</span>
               {s.instructor?.name ?? "инструктор не указан"}
             </span>
+            <DroneBadge fee={s.drone_fee} method={s.drone_method?.name} />
             <EnteredBadge at={s.created_at} />
             {/* Канал записи (0034): откуда пришёл этот гость. У занятий до
                 пачки №20 его нет — плашки просто не будет. */}
@@ -217,6 +225,17 @@ function SessionCard({
               </select>
             </label>
           )}
+          {/* Съёмка с дрона (0082): только у занятий Фукуока, в том числе у
+              списания минут. Сумму ставит сервер по ставке на дату. */}
+          <DroneField
+            methods={paymentMethods}
+            location={s.location}
+            date={s.date}
+            currentFee={s.drone_fee}
+            currentMethodId={s.drone_payment_method_id}
+            currentMethodName={s.drone_method?.name}
+            className="mt-2"
+          />
           <label className="mt-2 block text-xs text-muted">
             Примечание
             <textarea
@@ -277,7 +296,7 @@ export default async function InstructorSessionsPage({
   let sessionsQuery = createAdminClient()
     .from("sessions")
     .select(
-      "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, created_at, clients(name), services(name, category), instructor:users!instructor_id(name), payment:payment_methods(name)",
+      "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, created_at, clients(name), services(name, category), instructor:users!instructor_id(name), payment:payment_methods!payment_method_id(name), location, drone_fee, drone_payment_method_id, drone_method:payment_methods!drone_payment_method_id(name)",
     );
   if (view) sessionsQuery = sessionsQuery.eq("location", view);
   const [sessionsRes, servicesRes] = await Promise.all([

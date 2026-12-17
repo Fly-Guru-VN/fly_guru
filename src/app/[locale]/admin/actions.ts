@@ -42,8 +42,10 @@ import {
   LOCATION_REQUIRED,
   locationOfTag,
   recordLocation,
+  rowLocation,
   type SchoolLocation,
 } from "@/lib/locations";
+import { DRONE_LOCATION, droneColumns, readDrone } from "@/lib/drone";
 import { DICT_LABEL, type DictTable } from "@/lib/dictionaries";
 import type { EquipmentKind } from "@/lib/equipment";
 import { parseVnd } from "@/lib/money";
@@ -603,6 +605,13 @@ export async function createSessionAction(
   // Где прошло занятие: здесь его деньги и смена дня (0077).
   const location = recordLocation(user.location, formData.get("location"));
   if (!location) return { error: LOCATION_REQUIRED };
+  // Съёмка с дрона (0082, lib/drone): только Фукуок, сумма по ставке на дату.
+  // До заявки и клиента: отказ не должен оставить сирот.
+  const droneInput = readDrone(formData);
+  const drone = droneInput
+    ? droneColumns(droneInput, { location, date })
+    : { drone_fee: null, drone_payment_method_id: null };
+  if ("error" in drone) return { error: drone.error };
 
   // Если запись закрывает заявку (админская «Запись клиента» из ?booking=id) —
   // тянем её реф-код и, если это активный агент, готовим скидку и награду, как
@@ -829,6 +838,7 @@ export async function createSessionAction(
     note: String(formData.get("note") ?? "").trim() || null,
     created_by: user.id,
     location,
+    ...drone,
   };
   const { data: session, error: insError } = await supabase
     .from("sessions")
@@ -965,6 +975,28 @@ export async function updateSessionAction(formData: FormData) {
   }
 
   const supabase = await officeClient(user);
+
+  // Съёмка с дрона (0082, lib/drone). Точка — та, где занятие окажется после
+  // сохранения: дрон бывает только на Фукуоке. Перенос отмеченного занятия в
+  // Нячанг без снятой галочки отклонит moveRecordLocation.
+  const droneInput = readDrone(formData);
+  if (droneInput) {
+    const { data: current, error: curError } = await supabase
+      .from("sessions")
+      .select("date, location, drone_fee")
+      .eq("id", id)
+      .maybeSingle();
+    failIfError(curError, "не удалось прочитать сессию");
+    if (!current) throw new Error("сессия не найдена");
+    const drone = droneColumns(droneInput, {
+      location: location ?? rowLocation(current),
+      date: (patch.date as string | undefined) ?? (current.date as string),
+      currentFee: current.drone_fee as number | null,
+    });
+    if ("error" in drone) throw new Error(drone.error);
+    Object.assign(patch, drone);
+  }
+
   const serviceId = String(formData.get("serviceId") ?? "");
   if (serviceId) {
     // Ту же сессию нельзя ПЕРЕДЕЛАТЬ в абонемент — см. createSessionAction.
@@ -978,14 +1010,20 @@ export async function updateSessionAction(formData: FormData) {
       patch.service_id = serviceId;
     }
   }
-  if (location) await moveRecordLocation(supabase, { sessionId: id, subscriptionId: null }, location);
-  if (Object.keys(patch).length === 0) {
-    if (location) revalidatePath("/", "layout");
-    return;
+  // Сначала поля, потом переезд: снятый дрон должен уйти до переноса в
+  // Нячанг (CHECK 0082), а отметка на Фукуоке — после переноса туда.
+  const droneOn = Number(patch.drone_fee ?? 0) > 0;
+  const firstPatch = droneOn ? null : patch;
+  if (firstPatch && Object.keys(firstPatch).length > 0) {
+    const { error } = await supabase.from("sessions").update(firstPatch).eq("id", id);
+    failIfError(error, "не удалось сохранить сессию");
   }
-  const { error } = await supabase.from("sessions").update(patch).eq("id", id);
-  failIfError(error, "не удалось сохранить сессию");
-  revalidatePath("/", "layout");
+  if (location) await moveRecordLocation(supabase, { sessionId: id, subscriptionId: null }, location);
+  if (droneOn) {
+    const { error } = await supabase.from("sessions").update(patch).eq("id", id);
+    failIfError(error, "не удалось сохранить сессию");
+  }
+  if (Object.keys(patch).length > 0 || location) revalidatePath("/", "layout");
 }
 
 // Участник тура (0066): добавить по телефону — найдём в базе или заведём — и
@@ -1968,6 +2006,19 @@ async function moveRecordLocation(
   location: SchoolLocation,
 ): Promise<void> {
   if (link.sessionId) {
+    // Съёмка с дрона бывает только на Фукуоке (0082): отмеченное занятие не
+    // увозим в Нячанг молча, пусть сначала снимут галочку.
+    if (location !== DRONE_LOCATION) {
+      const { data: s, error: droneError } = await supabase
+        .from("sessions")
+        .select("drone_fee")
+        .eq("id", link.sessionId)
+        .maybeSingle();
+      failIfError(droneError, "не удалось прочитать занятие");
+      if (Number(s?.drone_fee ?? 0) > 0) {
+        throw new Error("Сначала снимите у занятия съёмку с дрона: она бывает только на Фукуоке.");
+      }
+    }
     const { error } = await supabase
       .from("sessions")
       .update({ location })

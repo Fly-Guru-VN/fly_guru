@@ -21,6 +21,8 @@ import { getActiveDict } from "@/lib/dictionaries";
 import { SessionCreateForm } from "./SessionCreateForm";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { EnteredBadge } from "@/components/cabinet/EnteredBadge";
+import { DroneBadge } from "@/components/cabinet/DroneBadge";
+import { DroneField } from "@/components/cabinet/DroneField";
 import { sortServicesByType } from "@/lib/serviceOrder";
 import { hiddenStaffIds, loadSessionStaff } from "@/lib/staff";
 import { PageHeader } from "@/components/cabinet/PageHeader";
@@ -48,6 +50,9 @@ interface SessionRow {
   services: { name: string } | null;
   instructor: { name: string } | null;
   payment: { name: string } | null;
+  drone_fee: number | null; // комиссия дронщика (0082)
+  drone_payment_method_id: string | null;
+  drone_method: { name: string } | null;
 }
 
 const inputClass =
@@ -62,7 +67,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Колонки карточки. paid_on приехала в 0042 и в базе есть — отдельного чтения
 // «без неё» больше нет: оно прятало дату оплаты у всех занятий разом.
 const SESSION_COLS =
-  "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, location, created_at, clients(name), services(name), instructor:users!instructor_id(name), payment:payment_methods(name)";
+  "id, date, amount, minutes_used, subscription_id, service_id, instructor_id, payment_method_id, channel, note, location, created_at, clients(name), services(name), instructor:users!instructor_id(name), payment:payment_methods!payment_method_id(name), drone_fee, drone_payment_method_id, drone_method:payment_methods!drone_payment_method_id(name)";
 
 function SessionCard({
   s,
@@ -119,6 +124,7 @@ function SessionCard({
                 {s.payment?.name ?? "оплата не указана"}
               </span>
             )}
+            <DroneBadge fee={s.drone_fee} method={s.drone_method?.name} />
             <EnteredBadge at={s.created_at} />
             {/* Канал записи (0034): откуда пришёл этот гость. У занятий до
                 пачки №20 его нет — плашки просто не будет. */}
@@ -259,6 +265,17 @@ function SessionCard({
             />
           </label>
         )}
+        {/* Съёмка с дрона (0082): поле следит за «Точкой» выше и видно только
+            на Фукуоке. Можно и у списания минут — комиссия от чека не зависит. */}
+        <DroneField
+          methods={paymentMethods}
+          date={s.date}
+          currentFee={s.drone_fee}
+          currentMethodId={s.drone_payment_method_id}
+          currentMethodName={s.drone_method?.name}
+          variant="compact"
+          className="mt-2"
+        />
         <label className="mt-2 block text-xs text-muted">
           Примечание
           <textarea

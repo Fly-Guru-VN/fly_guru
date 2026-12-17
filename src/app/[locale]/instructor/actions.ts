@@ -58,7 +58,8 @@ import {
   referrerRewardFor,
 } from "@/lib/referralTerms";
 import { pickChannel } from "@/lib/channels";
-import { LOCATION_REQUIRED, recordLocation, type SchoolLocation } from "@/lib/locations";
+import { LOCATION_REQUIRED, recordLocation, rowLocation, type SchoolLocation } from "@/lib/locations";
+import { droneColumns, readDrone } from "@/lib/drone";
 import {
   claimBooking,
   linkBookingResult,
@@ -402,7 +403,20 @@ export async function recordClientAction(
     refCode = booking.ref_code ?? null;
   }
 
+  // Съёмка с дрона (0082, lib/drone): только Фукуок, сумма по ставке на дату.
+  // Проверяем до клиента и заявки, чтобы отказ не оставил сирот.
+  const droneInput = readDrone(formData);
+  const drone = droneInput
+    ? droneColumns(droneInput, { location, date })
+    : { drone_fee: null, drone_payment_method_id: null };
+  if ("error" in drone) return { error: drone.error };
+
   if (isBonus) {
+    // Бонусные минуты пишет функция базы, как списание с абонемента:
+    // съёмку у такой сессии отмечают потом в «Сессиях».
+    if (drone.drone_fee !== null) {
+      return { error: "У бонусных минут съёмку с дрона отметьте потом в «Сессиях»." };
+    }
     return recordBonusMinutes(user, formData, {
       name,
       phone,
@@ -539,6 +553,7 @@ export async function recordClientAction(
       note: sessionNote,
       created_by: user.id,
       location,
+      ...drone,
     })
     .select("id")
     .single();
@@ -1192,7 +1207,7 @@ export async function updateMySessionAction(formData: FormData) {
   const admin = createAdminClient();
   const { data: session } = await admin
     .from("sessions")
-    .select("id, instructor_id, subscription_id, service:services(category)")
+    .select("id, instructor_id, subscription_id, date, location, drone_fee, service:services(category)")
     .eq("id", id)
     .maybeSingle();
   if (!session) throw new Error("сессия не найдена");
@@ -1251,6 +1266,21 @@ export async function updateMySessionAction(formData: FormData) {
       patch.payment_method_id =
         String(formData.get("paymentMethodId") ?? "") || null;
     }
+  }
+
+  // Съёмка с дрона (0082, lib/drone): ставят и снимают в своей сессии, в том
+  // числе у списания с абонемента — комиссия от чека не зависит. Точку берём
+  // из базы, не из формы: на занятии Нячанга отметка отклоняется. Уже стоящая
+  // сумма при повторном сохранении не пересчитывается.
+  const droneInput = readDrone(formData);
+  if (droneInput) {
+    const drone = droneColumns(droneInput, {
+      location: rowLocation(session),
+      date: (patch.date as string | undefined) ?? (session.date as string),
+      currentFee: session.drone_fee as number | null,
+    });
+    if ("error" in drone) throw new Error(drone.error);
+    Object.assign(patch, drone);
   }
 
   if (Object.keys(patch).length === 0) return;

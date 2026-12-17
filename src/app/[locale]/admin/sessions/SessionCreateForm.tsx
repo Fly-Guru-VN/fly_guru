@@ -6,6 +6,7 @@ import { vnd } from "@/lib/stats";
 import { NATIVE_PICKER } from "@/components/cabinet/fieldClasses";
 import { Spinner } from "@/components/Spinner";
 import { LocationField } from "@/components/cabinet/LocationField";
+import { DroneField } from "@/components/cabinet/DroneField";
 import type { LocationFieldValue } from "@/lib/locations";
 
 // Форма «создать сессию задним числом». Клиентский компонент ради двух вещей:
@@ -98,6 +99,14 @@ export function SessionCreateForm({
           ))}
         </select>
       </label>
+
+      {/* Съёмка с дрона (0082): только Фукуок, сумму ставит сервер. */}
+      <DroneField
+        methods={paymentMethods}
+        location={location.staffLocation ?? location.fixed ?? undefined}
+        date={today}
+        variant="compact"
+      />
 
       <label className="block text-xs text-muted">
         Клиент
