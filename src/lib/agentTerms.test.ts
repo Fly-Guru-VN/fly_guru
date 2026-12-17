@@ -7,7 +7,7 @@ import {
   applyRefDiscount,
   asAgentPlan,
 } from "@/lib/agentTerms";
-import { netSessionsBase, netSubsBase, MARINA_RATE, CRM_RATE } from "@/lib/finance";
+import { netSessionsBase, netSubsBase, MARINA_RATE, crmRateOn } from "@/lib/finance";
 import { SESSION_RATE } from "@/lib/salary";
 
 // Тесты агентской схемы (решение David от 16.08.2026). Запуск: npm test
@@ -106,7 +106,7 @@ test("все три доли считаются с чека за вычетом 
   assert.equal(base, 1_700_000);
   assert.equal(base * MARINA_RATE, 595_000);
   assert.equal(base * SESSION_RATE, 255_000);
-  assert.equal(base * CRM_RATE, 17_000);
+  assert.equal(base * crmRateOn("2026-08-16"), 17_000);
 });
 
 test("занятие без агента считается со всего чека", () => {

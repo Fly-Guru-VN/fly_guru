@@ -656,10 +656,13 @@ export async function DashboardScreen({
                 {vnd(fin.owedInstructors)}
               </span>
             </p>
-            <p className="flex items-baseline justify-between gap-2">
-              <span>СММ за период · 1%</span>
-              <span className="font-semibold text-ink">{vnd(fin.crmCut)}</span>
-            </p>
+            {/* 1% СММ с 12.10.2026 не начисляется (CRM_RATE_STEPS). */}
+            {fin.crmCut > 0 && (
+              <p className="flex items-baseline justify-between gap-2">
+                <span>СММ за период · 1%</span>
+                <span className="font-semibold text-ink">{vnd(fin.crmCut)}</span>
+              </p>
+            )}
             <p className="pt-1">
               Зарплаты и авансы вносите во вкладке{" "}
               <Link href={`${base}/payroll`} className="font-semibold text-primary">

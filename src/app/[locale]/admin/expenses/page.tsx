@@ -183,11 +183,15 @@ export default async function AdminExpensesPage({
               value={vnd(fin.agentCommissions)}
             />
           )}
-          <Row
-            label="СММ"
-            hint="1% с оборота без комиссий агентов"
-            value={vnd(fin.crmCut)}
-          />
+          {/* 1% СММ с 12.10.2026 не начисляется (CRM_RATE_STEPS): строку
+              показываем только за месяцы, где он был. */}
+          {fin.crmCut > 0 && (
+            <Row
+              label="СММ"
+              hint="1% с оборота без комиссий агентов"
+              value={vnd(fin.crmCut)}
+            />
+          )}
         </div>
         <p className="mt-3 border-t border-line pt-2 text-xs text-muted">
           Кому сколько осталось отдать поимённо — вкладка «Выплата зарплаты».

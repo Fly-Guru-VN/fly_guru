@@ -11,7 +11,7 @@ import {
   sickChecker,
   type StaffMember,
 } from "@/lib/staff";
-import { vnPeriod, vnShiftDays } from "@/lib/dates";
+import { vnDay, vnPeriod, vnShiftDays } from "@/lib/dates";
 import { loadAllSessions } from "@/lib/sessions";
 import { droneTotals } from "@/lib/drone";
 import { failIfReadError } from "@/lib/dbError";
@@ -83,6 +83,7 @@ interface SessionMoneyRow {
   location?: SchoolLocation; // точка занятия (0077)
   amount: number | null;
   agent_commission: number | null;
+  money_date?: string | null; // денежная дата (0042): по ней ставка 1% СММ
 }
 
 interface SessionMoneyRowWithService extends SessionMoneyRow {
@@ -106,10 +107,11 @@ export interface SubsMoneyRow {
   location?: SchoolLocation; // точка продажи (0077)
   price: number | null;
   agent_base_cut: number | null;
+  paid_at?: string | null; // день оплаты: по нему ставка 1% СММ
 }
 
 /** Колонки, которые нужны netSubsBase, — для loadPaidSubscriptionMoney. */
-export const SUBS_MONEY_COLUMNS = "location, price, agent_base_cut";
+export const SUBS_MONEY_COLUMNS = "location, price, agent_base_cut, paid_at";
 
 /**
  * База процентов по абонементам: цена минус вычет агента (0072), по каждой
@@ -149,12 +151,49 @@ export const MARINA_RATE = 0.35; // Marina Beach — с выручки за вы
 // Доля за CRM: 1% СММщику с сессий + абонементов. До 12.12.2026 ставка была 2%
 // пополам с разработчиком; его ЗП и 1% убраны (решение David), поэтому старые
 // месяцы на «Сводке» и в «Расходах» тоже показывают только долю СММ.
-export const CRM_RATE = 0.01;
-export const CRM_PARTNERS = ["СММ"] as const; // делят CRM_RATE поровну
+//
+// С 12.10.2026 ставка 0 (решение David от 17.12.2026): последнего СММщика
+// уволили 11.10, отдельного СММщика в ближайшее время не будет. Ступенью по
+// денежной дате, как ставки в lib/salary: выплаченный за прошлые месяцы 1%
+// остаётся в истории. Доля и раньше считалась только за дни в штате
+// (getCrmShare), так что выплаты эта ступень не меняет, она убирает «долг
+// СММ» со «Статистики» и из «Расходов». Вернётся СММщик — новая ступень.
+// Ступени по возрастанию даты; первая действует с начала времён.
+export const CRM_RATE_STEPS: readonly { from: string; rate: number }[] = [
+  { from: "0000-01-01", rate: 0.01 },
+  { from: "2026-10-12", rate: 0 },
+];
+
+export function crmRateOn(day: string): number {
+  let rate = CRM_RATE_STEPS[0].rate;
+  for (const step of CRM_RATE_STEPS) if (day >= step.from) rate = step.rate;
+  return rate;
+}
+
+/**
+ * Доля СММ с базы процентов, по ставке на денежный день каждой строки. Строка
+ * без даты (тестовые выборки) считается днём начала периода.
+ */
+export function crmCutOf(
+  sessions: SessionMoneyRow[],
+  subs: SubsMoneyRow[],
+  fallbackDay: string,
+): number {
+  let cut = 0;
+  for (const r of sessions) {
+    cut += netSessionsBase([r]) * crmRateOn(r.money_date ?? fallbackDay);
+  }
+  for (const r of subs) {
+    cut += netSubsBase([r]) * crmRateOn(r.paid_at ? vnDay(r.paid_at) : fallbackDay);
+  }
+  return cut;
+}
+
+export const CRM_PARTNERS = ["СММ"] as const; // делят долю CRM поровну
 
 export interface CrmPayout {
   revenue: number; // база: сессии (минус комиссии агентов) + абонементы (минус вычет агента)
-  total: number; // CRM_RATE с неё — общая сумма
+  total: number; // доля СММ с неё по ставке на день (crmRateOn) — общая сумма
   each: number; // доля одного получателя
   partners: readonly string[];
 }
@@ -171,7 +210,7 @@ export async function getCrmPayout(
 ): Promise<CrmPayout> {
   const [sessions, subs] = await Promise.all([
     // Деньги — по денежной дате (0042).
-    loadAllSessions<SessionMoneyRow>(supabase, "location, amount, agent_commission", {
+    loadAllSessions<SessionMoneyRow>(supabase, "location, amount, agent_commission, money_date", {
       fromDay: range.fromDay,
       toDay: range.toDay,
       by: "money",
@@ -183,10 +222,10 @@ export async function getCrmPayout(
   failIfReadError(sessions.error, "не удалось прочитать занятия для расчёта CRM");
 
   // Комиссию агента вычитаем ДО процента — как у Marina и у инструкторов.
-  const revenue =
-    netSessionsBase(atLocation(sessions.rows, location)) +
-    netSubsBase(atLocation(subs, location));
-  const total = revenue * CRM_RATE;
+  const sessionsHere = atLocation(sessions.rows, location);
+  const subsHere = atLocation(subs, location);
+  const revenue = netSessionsBase(sessionsHere) + netSubsBase(subsHere);
+  const total = crmCutOf(sessionsHere, subsHere, range.fromDay);
 
   return {
     revenue,
@@ -259,7 +298,7 @@ export interface Finance {
   instructorPaidOut: number; // из этой ЗП уже отдано на руки
   owedInstructors: number; // начислено − выдано, но не меньше нуля
   agentCommissions: number; // комиссии агентов: занятия периода + абонементы, оплаченные в нём
-  crmCut: number; // CRM_RATE с percentBase
+  crmCut: number; // доля СММ с percentBase по ставке на день (crmRateOn)
   crmEach: number; // доля одного получателя (сейчас он один, СММ)
 }
 
@@ -380,7 +419,7 @@ export async function getFinance(
     await Promise.all([
       loadAllSessions<SessionMoneyRowWithService>(
         supabase,
-        "location, amount, agent_commission, service:services(category)",
+        "location, amount, agent_commission, money_date, service:services(category)",
         { fromDay: range.fromDay, toDay: range.toDay, by: "money" },
       ),
       loadAllSessions<SessionWorkRow>(
@@ -506,7 +545,7 @@ export async function getFinance(
   for (const info of tourPay.values()) instructorTourPay += info.amount;
   const instructorPay =
     instructorSessionPay + instructorShiftPay + instructorSubsPay + instructorTourPay;
-  const crmCut = percentBase * CRM_RATE;
+  const crmCut = crmCutOf(moneySessions.rows, subs, range.fromDay);
   const crmEach = crmCut / CRM_PARTNERS.length;
 
   const manualExpenses = atLocation(
