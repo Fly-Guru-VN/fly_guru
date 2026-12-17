@@ -580,6 +580,39 @@ test("security migrations: чистая БД, RLS, телефоны и конк�
       // Ссылка на users restrict (0074): сотрудника с историей точки база не удалит.
       await assert.rejects(db.query("delete from users where id=$1", [both]), (error) => error.code === "23503");
     });
+
+    await t.test("0082: комиссия дронщика только на Фукуоке, парой со способом, повторный прогон", async () => {
+      const file = await readFile(new URL("../supabase/migrations/0082_drone_fee.sql", import.meta.url), "utf8");
+      await db.query(file); // повторный прогон безопасен
+      const pm = (await db.query("insert into payment_methods(name) values('0082') returning id")).rows[0].id;
+      const session = async (location) => (await db.query(
+        "insert into sessions(date,amount,location) values(current_date,1000000,$1) returning id", [location])).rows[0].id;
+      const pq = await session("phuquoc");
+      const nt = await session("nhatrang");
+      const mark = (id, fee, method) =>
+        db.query("update sessions set drone_fee=$2, drone_payment_method_id=$3 where id=$1", [id, fee, method]);
+
+      await mark(pq, 100000, pm);
+      assert.equal((await db.query("select drone_fee from sessions where id=$1", [pq])).rows[0].drone_fee, "100000");
+      await assert.rejects(mark(nt, 100000, pm), /sessions_drone_fee_check/, "на Нячанге нельзя");
+      await assert.rejects(mark(pq, 100000, null), /sessions_drone_fee_check/, "без способа нельзя");
+      await assert.rejects(mark(pq, null, pm), /sessions_drone_fee_check/, "способ без суммы нельзя");
+      await assert.rejects(mark(pq, 0, pm), /sessions_drone_fee_check/, "ноль нельзя");
+      await assert.rejects(mark(pq, -100000, pm), /sessions_drone_fee_check/, "минус нельзя");
+      // Отмеченное занятие база в Нячанг не перенесёт, снятое — перенесёт.
+      await assert.rejects(db.query("update sessions set location='nhatrang' where id=$1", [pq]),
+        /sessions_drone_fee_check/);
+      await mark(pq, null, null);
+      await db.query("update sessions set location='nhatrang' where id=$1", [pq]);
+      // Справочник способов: использованный дроном способ не удалить.
+      await mark(nt, null, null);
+      const pq2 = await session("phuquoc");
+      await mark(pq2, 100000, pm);
+      await assert.rejects(db.query("delete from payment_methods where id=$1", [pm]), (error) => error.code === "23503");
+      // JWT сотрудников по-прежнему не пишут занятия напрямую (0055).
+      assert.equal((await asRole("authenticated", users.instructor,
+        "update sessions set drone_fee=200000 where id=$1", [pq2])).rowCount, 0);
+    });
   } finally {
     await Promise.allSettled(connections.map((c) => c.end()));
     if (started) await pg.stop();
