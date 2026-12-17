@@ -44,8 +44,9 @@ export function droneFeeOn(day: string): number {
 export const DRONE_CAT = "drone";
 export const DRONE_LABEL = "Дрон";
 
-// Способ оплаты, выбранный в форме по умолчанию: дронщик обычно переводит.
-export const DRONE_DEFAULT_METHOD = "Перевод";
+// Способ оплаты, выбранный в форме по умолчанию: дронщик отдаёт по QR
+// (или наличными, их выбирают в списке). «Перевод» в справочнике скрыт.
+export const DRONE_DEFAULT_METHOD = "QR";
 
 // Поля формы. Маркер droneField ставит форма, в которой блок дрона нарисован:
 // неотмеченный чекбокс в форму не попадает вовсе, и без маркера «сняли
