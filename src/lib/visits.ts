@@ -46,13 +46,14 @@ export interface VisitRow {
   sale?: boolean; // строка — продажа абонемента, а не занятие
   sub_minutes?: number | null; // минут в проданном абонементе
   location?: SchoolLocation; // точка занятия или продажи абонемента (0077)
+  drone_fee?: number | null; // комиссия дронщика с этого занятия (0082)
 }
 
 // Без paid_on — набор колонок, который работал до 0042. На него откатываемся,
 // если миграцию ещё не накатили: «Статистика» тогда считает по дате занятия,
 // как раньше, вместо того чтобы падать целиком.
 const SELECT_CORE =
-  "id, date, location, amount, minutes_used, subscription_id, client_id, instructor_id, channel, " +
+  "id, date, location, amount, minutes_used, subscription_id, client_id, instructor_id, channel, drone_fee, " +
   "client:clients!client_id(name), service:services!service_id(name, category), " +
   "instructor:users!instructor_id(name), creator:users!created_by(name), " +
   "payment:payment_methods!payment_method_id(name)";

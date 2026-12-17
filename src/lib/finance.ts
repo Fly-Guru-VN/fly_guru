@@ -13,6 +13,7 @@ import {
 } from "@/lib/staff";
 import { vnPeriod, vnShiftDays } from "@/lib/dates";
 import { loadAllSessions } from "@/lib/sessions";
+import { droneTotals } from "@/lib/drone";
 import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import {
@@ -31,6 +32,9 @@ import {
 // чем помогали. Теперь ответ один: СКОЛЬКО ДЕНЕГ НА РУКАХ.
 //
 //   пришло − 35% Marina − выданные зарплаты − выданное агентам − траты
+//
+// «Пришло» = чеки занятий + абонементы + комиссии дронщика Фукуока (0082,
+// lib/drone). Комиссия в базу процентов не входит: все её деньги школе.
 //
 // Вычитается ровно две вещи: доля площадки и то, что физически ушло.
 //  • Marina Beach — 35% с выручки (сессии + оплаченные абонементы). Она
@@ -138,6 +142,7 @@ interface SessionWorkRow {
   amount: number | null;
   agent_commission: number | null;
   instructor_id: string | null;
+  drone_fee?: number | null; // комиссия дронщика (0082), по дню съёмки
 }
 
 export const MARINA_RATE = 0.35; // Marina Beach — с выручки за вычетом агентов
@@ -229,6 +234,8 @@ export interface Finance {
   // ── Деньги: из чего складывается остаток ──
   sessionsRevenue: number; // чеки занятий за период
   paidSubsRevenue: number; // абонементы, оплаченные в периоде
+  droneRevenue: number; // комиссии дронщика по дню съёмки (0082) — все школе
+  droneCount: number; // сколько съёмок
   revenue: number; // сумма выручки — «пришло»
   percentBase: number; // выручка минус комиссии агентов — с неё считаются доли
   toursRevenue: number; // из неё туры (без комиссий) — Marina с них не берёт
@@ -378,7 +385,7 @@ export async function getFinance(
       ),
       loadAllSessions<SessionWorkRow>(
         supabase,
-        "location, amount, agent_commission, instructor_id",
+        "location, amount, agent_commission, instructor_id, drone_fee",
         { fromDay: range.fromDay, toDay: range.toDay },
       ),
       // Продления (0062) — та же продажа абонемента: в выручке и в базе процентов.
@@ -450,7 +457,11 @@ export async function getFinance(
     0,
   );
   const paidSubsRevenue = subs.reduce((s, r) => s + Number(r.price ?? 0), 0);
-  const revenue = sessionsRevenue + paidSubsRevenue;
+  // Комиссия дронщика (lib/drone): в «пришло» и в остаток, но НЕ в базу
+  // процентов ниже. Все деньги школе: ни Марине, ни 1% СММ, ни сменщикам.
+  // День — день съёмки, поэтому берём из workSessions (по дате занятия).
+  const drone = droneTotals(workSessions.rows);
+  const revenue = sessionsRevenue + paidSubsRevenue + drone.amount;
   // База всех процентов: та же выручка, но сперва снят вычет агента — с
   // занятия его комиссия, с абонемента agent_base_cut (0072).
   const subsBase = netSubsBase(subs);
@@ -535,6 +546,8 @@ export async function getFinance(
   return {
     sessionsRevenue,
     paidSubsRevenue,
+    droneRevenue: drone.amount,
+    droneCount: drone.count,
     revenue,
     percentBase,
     // Туры считаем сами по себе, а не «база минус база Marina»: с двумя

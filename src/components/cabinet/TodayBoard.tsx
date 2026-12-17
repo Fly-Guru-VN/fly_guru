@@ -6,6 +6,7 @@ import { crewRateLabel, shiftPayOn } from "@/lib/salary";
 import { CLOSE_DEADLINE_HOUR, OPEN_DEADLINE_HOUR } from "@/lib/shiftRules";
 import { CATEGORY_LABELS } from "@/content/services";
 import { SUBS_CAT } from "@/lib/payments";
+import { DRONE_CAT, DRONE_LABEL, droneCountLabel } from "@/lib/drone";
 import type { DayReport, MyShiftState } from "@/lib/dayReport";
 import { hasVenueShare } from "@/lib/locations";
 
@@ -95,6 +96,7 @@ function Card({
 // подписи в CATEGORY_LABELS у него нет.
 function catLabel(c: string): string {
   if (c === SUBS_CAT) return "Абонементы";
+  if (c === DRONE_CAT) return DRONE_LABEL;
   return (CATEGORY_LABELS as Record<string, string>)[c] ?? c;
 }
 
@@ -197,6 +199,14 @@ export function TodayBoard({
                 ? `, продлений: ${report.subsExtendedCount}`
                 : "")
             }
+          />
+        )}
+        {/* Комиссия дронщика (0082): все деньги школе, в ЗП не идут. */}
+        {report.droneRevenue > 0 && (
+          <Row
+            label={DRONE_LABEL}
+            value={money(report.droneRevenue)}
+            hint={`${droneCountLabel(report.droneCount)} · комиссия дронщика, в ЗП не идёт`}
           />
         )}
         <div className="border-t border-line/60 pt-1">

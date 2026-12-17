@@ -68,6 +68,7 @@ export async function GET(request: NextRequest) {
       "Клиент",
       "Занятие",
       "Оплата, VND",
+      "Дрон, VND",
       "Чем оплатил",
       "Откуда",
       "Откатал",
@@ -88,6 +89,8 @@ export async function GET(request: NextRequest) {
       // Списание минут — это не ноль в кассе, а «денег не было»: пустая ячейка
       // честнее нуля, который в Excel сложится с настоящими чеками.
       r.amount > 0 ? r.amount : "",
+      // Комиссия дронщика Фукуока (0082): не чек клиента, отдельной колонкой.
+      Number(r.drone_fee ?? 0) > 0 ? Number(r.drone_fee) : "",
       paymentKey(r) === "" ? "не указан" : paymentKey(r),
       channelKey(r),
       r.instructor?.name ?? "",
@@ -102,6 +105,7 @@ export async function GET(request: NextRequest) {
   const total: (string | number)[] = out[0].map(() => "");
   total[0] = "Итого";
   total[out[0].indexOf("Оплата, VND")] = sorted.reduce((s, r) => s + r.amount, 0);
+  total[out[0].indexOf("Дрон, VND")] = sorted.reduce((s, r) => s + Number(r.drone_fee ?? 0), 0);
   out.push(total);
 
   // В имени файла — последний день периода включительно (range.toDay — граница

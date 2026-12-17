@@ -34,6 +34,7 @@ export interface VisitCell {
   visits: string;
   sale: boolean; // строка — продажа абонемента, а не занятие
   phuQuoc: boolean; // строка Фукуока в режиме «Все» — рисуем бейдж
+  drone: string | null; // комиссия дронщика с занятия (0082), уже в ₫
 }
 
 export interface VisitColumn {
@@ -126,6 +127,12 @@ export function VisitsTable({
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {r.phuQuoc && <PhuQuocBadge />}
+              {r.drone && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 px-2 py-0.5 text-xs font-bold text-sky-700">
+                  <span aria-hidden>🚁</span>
+                  Дрон {r.drone}
+                </span>
+              )}
               {/* У списания минут с абонемента денег в этот день не было —
                   плашка оплаты там не нужна вовсе (как в карточке сессии). */}
               {r.amount !== null && (
@@ -194,6 +201,11 @@ export function VisitsTable({
                 </td>
                 <td className="max-w-44 truncate px-2 py-2 lg:max-w-none lg:px-3">
                   {r.service}
+                  {r.drone && (
+                    <span className="ml-1.5" title={`Съёмка с дрона: ${r.drone} школе`}>
+                      🚁
+                    </span>
+                  )}
                   {r.phuQuoc && <PhuQuocBadge className="ml-1.5" />}
                 </td>
                 <td className="px-2 py-2 lg:px-3">

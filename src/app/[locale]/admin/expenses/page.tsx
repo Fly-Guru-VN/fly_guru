@@ -16,6 +16,7 @@ import { DictionaryManager } from "../settings/DictionaryManager";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PageNote } from "@/components/cabinet/PageNote";
 import { PAID_BY_LABELS, type ExpensePaidBy } from "@/lib/expensePaidBy";
+import { droneCountLabel } from "@/lib/drone";
 
 // Цвет пометки «чей расход» (0079): «за Дениса» и «свои» заметнее «общего»,
 // их чаще ищут глазами при сверке с владельцем.
@@ -107,6 +108,13 @@ export default async function AdminExpensesPage({
         <div className="mt-3 space-y-1">
           <Row label="Сессии" value={vnd(fin.sessionsRevenue)} />
           <Row label="Оплаченные абонементы" value={vnd(fin.paidSubsRevenue)} />
+          {/* Комиссия дронщика Фукуока (0082): все деньги школе. */}
+          {fin.droneCount > 0 && (
+            <Row
+              label={`Дрон · ${droneCountLabel(fin.droneCount)}`}
+              value={vnd(fin.droneRevenue)}
+            />
+          )}
           <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-line pt-2">
             <span className="font-semibold">Итого выручка</span>
             <span className="font-bold text-primary">{vnd(fin.revenue)}</span>

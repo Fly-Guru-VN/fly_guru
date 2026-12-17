@@ -8,6 +8,7 @@ import {
   type ShiftPhoto,
 } from "@/lib/shifts";
 import { getDayPayments } from "@/lib/payments";
+import { DRONE_CAT } from "@/lib/drone";
 import { crmPayOn, inShiftCrew } from "@/lib/staff";
 import { getAppUser, type AppRole } from "@/lib/auth";
 import { viewLocation } from "@/lib/viewLocation";
@@ -361,6 +362,14 @@ export default async function AdminCalendarPage({
                   {vnd(payments.total)}
                 </p>
               </div>
+              {/* Комиссия дронщика Фукуока (0082) лежит в строке способа,
+                  которым он отдал деньги; отдельной суммой — чтобы не искать. */}
+              {payments.lines.some((l) => l.byCategory.has(DRONE_CAT)) && (
+                <p className="mt-1 text-xs text-muted">
+                  в т.ч. дрон:{" "}
+                  {vnd(payments.lines.reduce((s, l) => s + (l.byCategory.get(DRONE_CAT) ?? 0), 0))}
+                </p>
+              )}
               {/* Способ оплаты не проставляют, когда заявку закрывают кнопкой
                   «Выполнена» мимо формы записи — тогда деньги в базе есть, а
                   чем заплатили, неизвестно. Пусть это будет видно. */}

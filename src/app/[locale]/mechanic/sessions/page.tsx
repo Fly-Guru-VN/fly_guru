@@ -104,7 +104,7 @@ export default async function MechanicSessionsPage({
   let query = supabase
     .from("sessions")
     .select(
-      "id, date, amount, minutes_used, subscription_id, note, created_at, clients(name), services(name), payment:payment_methods(name), instructor:users!instructor_id(name)",
+      "id, date, amount, minutes_used, subscription_id, note, created_at, clients(name), services(name), payment:payment_methods!payment_method_id(name), instructor:users!instructor_id(name)",
     );
   if (view) query = query.eq("location", view);
   const { data } = await query

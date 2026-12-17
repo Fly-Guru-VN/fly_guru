@@ -5,6 +5,7 @@ import { loadDayShareBosses, loadShiftCrew, offCrmChecker, sickChecker } from "@
 import { failIfReadError } from "@/lib/dbError";
 import { loadPaidSubscriptionMoney } from "@/lib/subscriptionExtensions";
 import { isTour } from "@/lib/tours";
+import { droneTotals } from "@/lib/drone";
 import { atLocation, VENUE_SHARE_LOCATION, type SchoolLocation } from "@/lib/locations";
 import {
   BOSS_DAY_SHARE_FROM,
@@ -18,6 +19,7 @@ import {
 import {
   SUBS_CAT,
   buildPaymentBreakdown,
+  dronePayments,
   type PaymentBreakdown,
   type PaymentInput,
 } from "@/lib/payments";
@@ -125,6 +127,8 @@ export interface DayReport {
   subsPaidCount: number; // сколько абонементов оплачено за день
   subsExtendedCount: number; // сколько продлений оплачено за день (0062)
   minutesWrittenOff: number; // списано минут с абонементов
+  droneRevenue: number; // комиссии дронщика за день (0082) — все школе, мимо ЗП
+  droneCount: number; // сколько съёмок
   revenue: number; // всё вместе — касса дня
   marina: number; // 35% площадке (с выручки за вычетом комиссий агентов)
   profitBeforePay: number; // выручка − марина
@@ -186,7 +190,7 @@ export async function getDayReport(
     admin
       .from("sessions")
       .select(
-        "location, amount, agent_commission, minutes_used, payment_methods(name), services(code, category)",
+        "location, amount, agent_commission, minutes_used, drone_fee, payment_methods!payment_method_id(name), drone_method:payment_methods!drone_payment_method_id(name), services(code, category)",
       )
       .eq("date", date),
     // Продления (0062) — те же деньги абонемента: с них 35% Марине и котёл.
@@ -219,7 +223,9 @@ export async function getDayReport(
     amount: number | null;
     agent_commission: number | null;
     minutes_used: number | null;
+    drone_fee?: number | null;
     payment_methods: { name: string } | null;
+    drone_method?: { name: string } | null;
     services: { code: string | null; category: string | null } | null;
   };
   const sessions = atLocation((sessionsRes.data ?? []) as unknown as SessionRow[], location);
@@ -257,7 +263,19 @@ export async function getDayReport(
       category: SUBS_CAT,
     });
   }
-  const revenue = sessionsRevenue + subsRevenue;
+  // Комиссия дронщика (lib/drone): касса дня и выручка, но не база Марины и
+  // не ЗП смены — расчёты ниже её не видят. Сессии здесь уже по дню съёмки.
+  const drone = droneTotals(sessions);
+  payments.push(
+    ...dronePayments(
+      sessions.map((s) => ({
+        date,
+        drone_fee: s.drone_fee ?? null,
+        drone_method: s.drone_method ?? null,
+      })),
+    ),
+  );
+  const revenue = sessionsRevenue + subsRevenue + drone.amount;
   // 35% Марине считаются с выручки за вычетом комиссий агентов — той же базы,
   // что и 15% инструкторам и 2% CRM (см. lib/finance). С абонемента снимается
   // вычет агента (0072), без агента он 0. Туры (экскурсии, сафари) — мимо
@@ -358,6 +376,8 @@ export async function getDayReport(
     subsPaidCount: subs.filter((r) => !r.extension).length,
     subsExtendedCount: subs.filter((r) => r.extension).length,
     minutesWrittenOff,
+    droneRevenue: drone.amount,
+    droneCount: drone.count,
     revenue,
     marina,
     profitBeforePay: revenue - marina,

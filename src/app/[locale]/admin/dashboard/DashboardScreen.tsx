@@ -16,7 +16,14 @@ import {
   serviceLabel,
   sortVisits,
 } from "@/lib/visits";
-import { buildPaymentBreakdown, SUBS_CAT, type PaymentInput } from "@/lib/payments";
+import {
+  buildPaymentBreakdown,
+  dronePayments,
+  loadDroneFees,
+  SUBS_CAT,
+  type PaymentInput,
+} from "@/lib/payments";
+import { DRONE_CAT, DRONE_LABEL, droneCountLabel, droneTotals } from "@/lib/drone";
 import { getFinance } from "@/lib/finance";
 import { isClosedDeal } from "@/lib/sources";
 import { getAppUser } from "@/lib/auth";
@@ -50,6 +57,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   rental: "Прокат",
   tour: "Экскурсии",
   subscription: "Абонементы",
+  [DRONE_CAT]: DRONE_LABEL,
   extra: "Прочее",
 };
 
@@ -233,6 +241,7 @@ export async function DashboardScreen({
     bookingsRes,
     materialsRes,
     fin,
+    droneRows,
   ] = await Promise.all([
     // Строки таблицы + счётчик визитов клиента за всю историю (lib/visits —
     // тот же расчёт использует выгрузка CSV).
@@ -257,7 +266,11 @@ export async function DashboardScreen({
     // Без блока прибыли её не считаем вовсе: лишний поход в базу, а у СММщика
     // ещё и нет доступа к расходам школы (0040).
     showProfit ? getFinance(supabase, range, location) : Promise.resolve(null),
+    // Комиссии дронщика Фукуока (0082) — по дню съёмки, мимо таблицы визитов:
+    // это не чек клиента, а деньги школы от стороннего человека.
+    loadDroneFees(supabase, range, location),
   ]);
+  const drone = droneTotals(droneRows);
 
   // Оплаченные в периоде абонементы приходят теми же строками, что и занятия
   // (lib/visits) — отдельного запроса к subscriptions больше не нужно.
@@ -333,6 +346,7 @@ export async function DashboardScreen({
     sale: r.sale === true,
     // Бейдж только в «Все»: в режиме точки все строки и так её.
     phuQuoc: !location && rowLocation(r) === "phuquoc",
+    drone: Number(r.drone_fee ?? 0) > 0 ? vnd(Number(r.drone_fee)) : null,
   }));
   const tableColumns: VisitColumn[] = COLUMNS.map((c) => {
     const active = sort === c.key;
@@ -378,6 +392,7 @@ export async function DashboardScreen({
       method: s.payment?.name ?? null,
       category: SUBS_CAT,
     })),
+    ...dronePayments(droneRows),
   ]);
   // Колонки — в привычном порядке видов занятий, и только те, что встретились.
   const payCats = [
@@ -551,7 +566,7 @@ export async function DashboardScreen({
             Выручка за период · только оплаченное · по дате оплаты
           </p>
           <p className="mt-1 text-3xl font-bold text-primary">
-            {vnd(sessions.reduce((s, r) => s + r.amount, 0) + paidSubsSum)}
+            {vnd(sessions.reduce((s, r) => s + r.amount, 0) + paidSubsSum + drone.amount)}
           </p>
           <div className="mt-3 space-y-1 text-sm text-muted">
             <p>
@@ -564,6 +579,13 @@ export async function DashboardScreen({
               Оплачено абонементов ({paidSubs.length}):{" "}
               <span className="font-semibold text-ink">{vnd(paidSubsSum)}</span>
             </p>
+            {/* Комиссия дронщика (0082): все деньги школе, мимо ЗП и процентов. */}
+            {drone.count > 0 && (
+              <p>
+                Дрон ({droneCountLabel(drone.count)}, по дню съёмки):{" "}
+                <span className="font-semibold text-ink">{vnd(drone.amount)}</span>
+              </p>
+            )}
             <p>
               {/* Клиенты общие на обе точки, без своей точки: число по школе. */}
               Новых клиентов{where ? " (по школе)" : ""}: {(clientsRes.data ?? []).length} · заявок: {bookings.length}{" "}

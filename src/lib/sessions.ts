@@ -41,6 +41,8 @@ export interface LoadSessionsOptions {
    *    месяце, лежит в кассе прошлого месяца.
    */
   by?: "work" | "money";
+  /** Только сессии с комиссией дронщика (0082, lib/drone). */
+  droneOnly?: boolean;
 }
 
 // Колонка money_date приехала в 0042 и в боевой базе есть (проверено
@@ -75,6 +77,7 @@ export async function loadAllSessions<T>(
       if (options.instructorId) query = query.eq("instructor_id", options.instructorId);
       if (options.fromDay) query = query.gte(col, options.fromDay);
       if (options.toDay) query = query.lt(col, options.toDay);
+      if (options.droneOnly) query = query.not("drone_fee", "is", null);
       return query.range(from, from + PAGE_SIZE - 1);
     };
 

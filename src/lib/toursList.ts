@@ -31,7 +31,7 @@ export interface TourRow {
 }
 
 const COLS =
-  "id, date, amount, people, service_id, instructor_id, payment_method_id, paid_on, note, location, created_at, clients(name, phone), services!inner(name, code, category), instructor:users!instructor_id(name), payment:payment_methods(name)";
+  "id, date, amount, people, service_id, instructor_id, payment_method_id, paid_on, note, location, created_at, clients(name, phone), services!inner(name, code, category), instructor:users!instructor_id(name), payment:payment_methods!payment_method_id(name)";
 
 export async function loadTours(
   supabase: Supabase,

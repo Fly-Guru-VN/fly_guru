@@ -2,6 +2,7 @@ import { vnd } from "@/lib/stats";
 import { MARINA_RATE } from "@/lib/finance";
 import type { DayReport } from "@/lib/dayReport";
 import { LOCATION_LABELS, hasVenueShare } from "@/lib/locations";
+import { DRONE_LABEL, droneCountLabel } from "@/lib/drone";
 
 // Отчёт за день — то, что инструктор вечером переписывает в журнал Marina Beach
 // (пачка №15, п.1). Показывается только на закрытой смене, поэтому и выглядит
@@ -107,6 +108,14 @@ export function DayReportCard({
             label="Абонементы"
             value={vnd(report.subsRevenue)}
             hint="оплачены сегодня"
+          />
+        )}
+        {/* Комиссия дронщика (0082): все деньги школе, в ЗП не идут. */}
+        {report.droneRevenue > 0 && (
+          <Row
+            label={DRONE_LABEL}
+            value={vnd(report.droneRevenue)}
+            hint={`${droneCountLabel(report.droneCount)} · комиссия дронщика`}
           />
         )}
         <div className="border-t border-line/60 pt-1">
