@@ -6,12 +6,12 @@ import { failIfReadError } from "@/lib/dbError";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
 import { LOCATION_LABELS, rowLocation } from "@/lib/locations";
 import { viewLocation } from "@/lib/viewLocation";
-import { PAID_BY_LABELS, paidByOf } from "@/lib/expensePaidBy";
+import { paidByLabel, paidByOf } from "@/lib/expensePaidBy";
 
 // Excel прочих трат за месяц: /api/admin/expenses?m=YYYY-MM (квест
 // senior-instructor, решение David от 15.12.2026). Тот же месяц и та же точка,
 // что на вкладке «Расходы»: точка из переключателя админки (cookie). Колонка
-// «Чей» — пометка 0079: свои, общий, за Дениса. /api не проходит через
+// «Чей» — пометка 0079/0083: выручка с точки, Денис, Алексей или имя автора. /api не проходит через
 // proxy.ts, поэтому роль проверяем сами: деньги школы видит только админ.
 
 export async function GET(request: NextRequest) {
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     e.date as string,
     (e.category as unknown as { name: string } | null)?.name ?? "Без категории",
     Number(e.amount ?? 0),
-    PAID_BY_LABELS[paidByOf(e.paid_by)],
+    paidByLabel(paidByOf(e.paid_by), (e.author as unknown as { name: string } | null)?.name ?? null),
     (e.author as unknown as { name: string } | null)?.name ?? "",
     (e.comment as string | null) ?? "",
     LOCATION_LABELS[rowLocation(e)],

@@ -50,8 +50,8 @@ export function ExpenseFields({
   submitLabel?: string;
   // Точка, где потратили (0077): у сотрудника с точкой поле скрыто.
   location: LocationFieldValue;
-  // «Чей расход» (0079): поле есть у старшего точки и админа; без пропса
-  // сервер сам ставит «мой».
+  // «Чей расход» (0079, список с именами 0083): поле есть у старшего точки и
+  // админа; без пропса сервер сам ставит «из своих».
   paidBy?: ExpensePaidBy;
   initial?: ExpenseInitial;
 }) {
@@ -137,6 +137,9 @@ export function ExpenseFields({
                 {o.label}
               </option>
             ))}
+            {/* Старая трата «из своих» (до 0083): пункт оставляем, иначе
+                правка молча переписала бы её на выручку точки. */}
+            {initial?.paidBy === "own" && <option value="own">Из своих</option>}
           </select>
         </label>
       )}

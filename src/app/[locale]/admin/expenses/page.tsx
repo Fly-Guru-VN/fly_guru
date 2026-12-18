@@ -15,15 +15,16 @@ import { ExpenseFields } from "@/components/cabinet/ExpenseFields";
 import { DictionaryManager } from "../settings/DictionaryManager";
 import { PageHeader } from "@/components/cabinet/PageHeader";
 import { PageNote } from "@/components/cabinet/PageNote";
-import { PAID_BY_LABELS, type ExpensePaidBy } from "@/lib/expensePaidBy";
+import { paidByLabel, type ExpensePaidBy } from "@/lib/expensePaidBy";
 import { droneCountLabel } from "@/lib/drone";
 
-// Цвет пометки «чей расход» (0079): «за Дениса» и «свои» заметнее «общего»,
-// их чаще ищут глазами при сверке с владельцем.
+// Цвет пометки «чей расход» (0079, 0083): личные деньги заметнее выручки
+// точки, их чаще ищут глазами при сверке с владельцем.
 const PAID_BY_TONE: Record<ExpensePaidBy, string> = {
-  own: "bg-sky-100 text-sky-800",
+  own: "bg-violet-100 text-violet-800",
   shared: "bg-slate-100 text-slate-700",
   owner: "bg-amber-100 text-amber-800",
+  partner: "bg-sky-100 text-sky-800",
 };
 
 export const metadata: Metadata = { title: "Админка · Расходы" };
@@ -230,7 +231,7 @@ export default async function AdminExpensesPage({
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${PAID_BY_TONE[e.paidBy]}`}
                       title="Чей расход"
                     >
-                      {PAID_BY_LABELS[e.paidBy]}
+                      {paidByLabel(e.paidBy, e.author)}
                     </span>
                     {!view && e.location === "phuquoc" && <PhuQuocBadge />}
                   </p>

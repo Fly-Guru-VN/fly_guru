@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isExpensePaidBy } from "@/lib/expensePaidBy";
+import { isExpensePaidBy, isExpensePaidByChoice } from "@/lib/expensePaidBy";
 import {
   getActiveAppUser,
   isAdminLike,
@@ -1377,10 +1377,13 @@ export async function addInstructorExpenseAction(
   const location = recordLocation(user.location, formData.get("location"));
   if (!location) return { error: LOCATION_REQUIRED };
 
-  // Чей расход (0079): выбирает только старший точки, у остальных форма и
-  // есть «траты из своих» (own). Поле из запроса у них не читаем.
+  // Чей расход (0079, 0083): выбирает только старший точки из списка с
+  // именами, у остальных форма и есть «траты из своих» (own). Поле из запроса
+  // у них не читаем.
   const paidBy = isPointSenior(user) ? formData.get("paidBy") : "own";
-  if (!isExpensePaidBy(paidBy)) return { error: "Укажите, чей это расход." };
+  if (paidBy !== "own" && !isExpensePaidByChoice(paidBy)) {
+    return { error: "Укажите, чей это расход." };
+  }
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("expenses").insert({

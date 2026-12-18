@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAppUser, isPointSenior } from "@/lib/auth";
-import { PAID_BY_LABELS, paidByOf } from "@/lib/expensePaidBy";
+import { paidByLabel, paidByOf } from "@/lib/expensePaidBy";
 import { vnMonth, vnToday } from "@/lib/dates";
 import { vnd } from "@/lib/stats";
 import { getActiveDict } from "@/lib/dictionaries";
@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: "Инструктор · Расход
 // в общем списке дополнительных расходов школы.
 //
 // Старший точки (0079): видит все расходы своей точки, при внесении выбирает
-// «чей расход», правит и удаляет только свои. Чужие строки читаем служебным
+// «чей расход» (список с именами 0083, как у админа), правит и удаляет только свои. Чужие строки читаем служебным
 // ключом (своя RLS отдаёт только свои) и режем по его точке здесь.
 
 export default async function InstructorExpensesPage({
@@ -114,7 +114,7 @@ export default async function InstructorExpensesPage({
                     </p>
                     <p className="truncate text-xs text-muted">
                       {e.date}
-                      {senior && ` · ${PAID_BY_LABELS[e.paidBy]}`}
+                      {senior && ` · ${paidByLabel(e.paidBy, e.author)}`}
                       {senior && !e.mine && e.author && ` · внёс: ${e.author}`}
                       {e.comment && ` · ${e.comment}`}
                     </p>
@@ -156,7 +156,7 @@ export default async function InstructorExpensesPage({
               today={vnToday()}
               categories={categories}
               location={locationFieldProps(user)}
-              paidBy={senior ? "own" : undefined}
+              paidBy={senior ? "shared" : undefined}
             />
           </div>
         </div>

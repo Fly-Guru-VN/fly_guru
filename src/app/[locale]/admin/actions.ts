@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { LOCATION_COOKIE } from "@/lib/viewLocation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isExpensePaidBy } from "@/lib/expensePaidBy";
+import { isExpensePaidByChoice } from "@/lib/expensePaidBy";
 import {
   cabinetBase,
   getActiveAppUser,
@@ -2276,9 +2276,10 @@ export async function addExpenseAction(
   const location = recordLocation(admin.location, formData.get("location"));
   if (!location) return { error: LOCATION_REQUIRED };
 
-  // Чей расход (0079). У админа по умолчанию «общий»: тратит деньги школы.
+  // Чей расход (0079, список с именами 0083). По умолчанию выручка точки.
+  // «Из своих» админ не выбирает: у Дениса это то же, что «Денис».
   const paidBy = formData.get("paidBy") ?? "shared";
-  if (!isExpensePaidBy(paidBy)) return { error: "Укажите, чей это расход." };
+  if (!isExpensePaidByChoice(paidBy)) return { error: "Укажите, чей это расход." };
 
   const supabase = await createClient();
   const { error } = await supabase.from("expenses").insert({
